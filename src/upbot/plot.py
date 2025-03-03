@@ -24,18 +24,20 @@ class Plotter:
     def sell_marker(self, data, **kwargs):
         self.marker(data, color='#cf0e3b', style='v', legend='sell', width=2, **kwargs)
 
-    def line(self, data, color=None, width=None, **kwargs):
+    def line(self, data, color=None, width=None, ax_index=None, **kwargs):
         if data.empty:
             return
-        fplt.plot(data, ax=self.axs[0], color=color, style="_", width=width, **kwargs)
+        fplt.plot(data, ax=self.axs[ax_index or 0], color=color, style="-", width=width, **kwargs)
     
     def buy_line(self, data, **kwargs):
-        self.line(data, color='#4a5', width=4, **kwargs)
+        self.line(data, color='#4a5', width=3, **kwargs)
     
     def sell_line(self, data, **kwargs):
-        self.line(data, color='#cf0e3b', width=4, **kwargs)
+        self.line(data, color='#cf0e3b', width=3, **kwargs)
 
     def label(self, data, labels, color=None):
+        if data.empty:
+            return
         fplt.labels(data, labels=labels, ax=self.axs[0], color=color)
     
     def buy_label(self, data):
