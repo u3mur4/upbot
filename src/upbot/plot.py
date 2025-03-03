@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import finplot as fplt
+import pandas as pd
 
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
@@ -8,11 +9,8 @@ if TYPE_CHECKING:
 
 
 class Plotter:
-    def __init__(self, kline: Kline, rows:int=1) -> None:
-        self.kline = kline
-        self.df = kline.df
-
-        axs = fplt.create_plot(title=self.kline.symbol, rows=rows)
+    def __init__(self, title: str = None, rows:int=1) -> None:
+        axs = fplt.create_plot(title=title, rows=rows)
         self.axs = axs if isinstance(axs, list) else [axs]
 
     def marker(self, data, color=None, style=None, legend=None, **kwargs):
@@ -37,11 +35,17 @@ class Plotter:
     def sell_line(self, data, **kwargs):
         self.line(data, color='#cf0e3b', width=4, **kwargs)
 
-    def label(self, data, color=None):
-        fplt.labels(data, ax=self.axs[0], color=color)
+    def label(self, data, labels, color=None):
+        fplt.labels(data, labels=labels, ax=self.axs[0], color=color)
+    
+    def buy_label(self, data):
+        self.label(data, labels=pd.Series(len(data)*["Buy"], index=data.index), color='#4a5')
+    
+    def sell_label(self, data):
+        self.label(data, labels=pd.Series(len(data)*["Sell"], index=data.index), color='#cf0e3b')
 
-    def candlestick(self):
-        df = self.df[["date", "open", "close", "high", "low"]]
+    def candlestick(self, kline: Kline):
+        df = kline.df[["date", "open", "close", "high", "low"]]
         fplt.candlestick_ochl(df, ax=self.axs[0])
 
     def show(self):
