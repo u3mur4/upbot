@@ -83,6 +83,10 @@ class Kline:
     def clear(self):
         self.df = pd.DataFrame(columns=self.df.columns)
 
+    def to_satoshi(self):
+        self.satoshi = True
+        self.df[["open", "high", "low", "close"]] *= 100_000_000
+
     @property
     def interval_str(self) -> str:
         return interval_to_str(self.interval)
@@ -279,6 +283,11 @@ class Kline:
     def __len__(self) -> int:
         return len(self.df)
 
+    def copy(self) -> 'Kline':
+        other = Kline(self.symbol, interval=self.interval)
+        other.df = self.df.copy()
+        return other
+
     def __getitem__(self, index) -> Bar | list[Bar]:
         if isinstance(index, int):
             if index < 0:
@@ -290,7 +299,7 @@ class Kline:
             start, stop, step = index.indices(len(self))
             return [Bar(self, index) for index in range(start, stop, step)]
         else:
-            raise TypeError("index must be int or slice")
+            return Bar(self, self._calc_index(index))
 
 
 class LiveKline(Kline):
