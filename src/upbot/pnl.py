@@ -10,10 +10,12 @@ from rich import box
 import glob
 from pathlib import Path
 import os
+import pandas as pd
 
 from upbot.kline import Kline, LiveKline
 from upbot.util import user_cache_dir
 from upbot.plot import Plotter
+import upbot.indicator as indicator
 
 
 class Order:
@@ -80,9 +82,13 @@ class Position:
 
     @property
     def side(self) -> str:
-        if self.amount == 0 or self.price == 0:
+        if self.closed:
             return "CLOSED"
         return "LONG" if self.long else "SHORT"
+
+    @property
+    def closed(self) -> bool:
+        return self.amount == 0 or self.price == 0
 
     @property
     def long(self) -> bool:
@@ -397,22 +403,46 @@ class App(cmd2.Cmd):
             return
 
         kline = self.calculator.kline.copy()
-        margin = kline.interval * 50
-        kline.limit(position.orders[0].date - margin, position.orders[-1].date + margin)
+        margin = kline.interval * 100
 
-        plotter = Plotter(kline)
+        end_date = position.orders[-1].date + margin if position.closed else None
+        kline.limit(position.orders[0].date - margin, end_date)
 
-        buy_orders = [order for order in position.orders if order.long]
-        buy_data = {'date': [kline[order.date - timedelta(hours=2)].open_time for order in buy_orders],
-                    'y': [order.price for order in buy_orders]}
-        plotter.buy_marker(buy_data)
+        plotter = Plotter(title=kline.symbol, rows=2)
+        plotter.candlestick(kline)
 
-        sell_orders = [order for order in position.orders if not order.long]
-        sell_data = {'date': [kline[order.date - timedelta(hours=2)].open_time for order in sell_orders],
-                    'y': [order.price for order in sell_orders]}
-        plotter.sell_marker(sell_data)
+        order_df = pd.DataFrame([vars(order) for order in position.orders])
+        order_df['date'] = order_df['date'].apply(lambda date: kline[date].open_time - timedelta(hours=2))
+        order_df.set_index('date', inplace=True)
 
-        plotter.candlestick()
+        buy_df = order_df[order_df['amount'] > 0]
+        plotter.buy_marker(buy_df['price'])
+        
+        sell_df = order_df[order_df['amount'] < 0]
+        plotter.sell_marker(sell_df['price'])
+
+        df = kline.df.copy()
+        df.set_index('date', inplace=True)
+
+        df['ema'] = indicator.ema(df.close)
+        plotter.line(df['ema'], color='blue', width=2)
+
+        # k, d, avg_kd = indicator.stochrsi(df.close)
+        # plotter.line(k, color='blue', width=2, ax_index=1)
+        # plotter.line(d, color='red', width=2, ax_index=1)
+        
+        wt1, wt2, avg_wt = indicator.wavetrend(df.high, df.low, df.close)
+        plotter.line(wt1, color='green', width=2, ax_index=1)
+        plotter.line(wt2, color='red', width=2, ax_index=1)
+
+        buy_line, buy_label, sell_line, sell_label = indicator.mysignal(df.high, df.low, df.close)
+        plotter.buy_line(df[buy_line]['low'])
+        plotter.buy_label(df[buy_label]['low'])
+
+        plotter.sell_line(df[sell_line]['high'])
+        plotter.sell_label(df[sell_label]['high'])
+
+
         plotter.show()
 
 def calculator_main(symbol: str):
