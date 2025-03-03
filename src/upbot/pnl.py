@@ -10,8 +10,10 @@ from rich import box
 import glob
 from pathlib import Path
 import os
+
 from upbot.kline import Kline, LiveKline
 from upbot.util import user_cache_dir
+from upbot.plot import Plotter
 
 
 class Order:
@@ -388,6 +390,30 @@ class App(cmd2.Cmd):
                 self.calculator.symbol, id=PNLCalculator.last_id(self.calculator.symbol) + 1
             )
             self.clear_and_show()
+    
+    def do_plot(self, args):
+        position = self.calculator.position
+        if not position.orders:
+            return
+
+        kline = self.calculator.kline.copy()
+        margin = kline.interval * 50
+        kline.limit(position.orders[0].date - margin, position.orders[-1].date + margin)
+
+        plotter = Plotter(kline)
+
+        buy_orders = [order for order in position.orders if order.long]
+        buy_data = {'date': [kline[order.date - timedelta(hours=2)].open_time for order in buy_orders],
+                    'y': [order.price for order in buy_orders]}
+        plotter.buy_marker(buy_data)
+
+        sell_orders = [order for order in position.orders if not order.long]
+        sell_data = {'date': [kline[order.date - timedelta(hours=2)].open_time for order in sell_orders],
+                    'y': [order.price for order in sell_orders]}
+        plotter.sell_marker(sell_data)
+
+        plotter.candlestick()
+        plotter.show()
 
 def calculator_main(symbol: str):
     app = App(symbol)
