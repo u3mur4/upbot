@@ -15,13 +15,24 @@ def sma(close: pd.Series, *args, **kwargs)-> pd.Series:
 def rsi(close: pd.Series, *args, **kwargs)-> pd.Series:
     return momentum.rsi(close, *args, **kwargs)
 
-def stochrsi(close: pd.Series, *args, **kwargs) -> tuple[pd.Series, pd.Series, pd.Series]:
+def stochrsi(close: pd.Series, *args, **kwargs) -> tuple[pd.Series, pd.Series]:
     srsi = momentum.StochRSIIndicator(close, *args, **kwargs)
     k, d = srsi.stochrsi_k() * 100, srsi.stochrsi_d() * 100
-    avg = (k+d) / 2
-    return k, d, avg
+    return k, d
+
+def average(*datas: tuple[pd.Series]):
+    # Ensure all Series have the same index
+    for series in datas[1:]:
+        if not datas[0].index.equals(series.index):
+            raise ValueError("All Series must have the same index")
+
+    # Calculate the average of values across Series
+    avg_values = sum(series.values for series in datas) / len(datas)
+
+    return pd.Series(avg_values, index=datas[0].index)
+
     
-def wavetrend(high: pd.Series, low: pd.Series, close: pd.Series) -> tuple[pd.Series, pd.Series, pd.Series]:
+def wavetrend(high: pd.Series, low: pd.Series, close: pd.Series) -> tuple[pd.Series, pd.Series]:
     n1 = 10  # Channel Length
     n2 = 21  # Average Length
     ap = (high + low + close) / 3.0
@@ -31,8 +42,7 @@ def wavetrend(high: pd.Series, low: pd.Series, close: pd.Series) -> tuple[pd.Ser
     tci = ema(ci, n2)
     wt1 = tci
     wt2 = sma(wt1, 4)
-    avg_wt = (wt1 + wt2) /2
-    return wt1, wt2, avg_wt
+    return wt1, wt2
 
 def pivotlow(x: pd.Series, time_period=14) -> pd.Series:
     result = []
@@ -54,10 +64,13 @@ def pivothigh(x: pd.Series, time_period=14) -> pd.Series:
     return pd.Series(result, index=x.index)
 
 def mysignal(high: pd.Series, low: pd.Series, close: pd.Series):
-    _, _, avg_wt = wavetrend(high, low, close)
-    _, _, avg_kd = stochrsi(close)
+    wt1, wt2 = wavetrend(high, low, close)
+    k, d = stochrsi(close)
     plow = pivotlow(low)
     phigh = pivothigh(high)
+
+    avg_wt = average(wt1, wt2)
+    avg_kd = average(k, d)
 
     buy_line_mask = (avg_wt <= -50) & (avg_kd <= 20)
     buy_label_mask = buy_line_mask & plow

@@ -434,12 +434,12 @@ class App(cmd2.Cmd):
         plotter.sell_line(df[sell_line]['high'])
         plotter.sell_label(df[sell_label]['high'])
         
-        wt1, wt2, avg_wt = indicator.wavetrend(df.high, df.low, df.close)
+        wt1, wt2 = indicator.wavetrend(df.high, df.low, df.close)
         plotter.set_ax(1)
         plotter.line(wt1, color='green', width=2)
         plotter.line(wt2, color='red', width=2)
         
-        # k, d, avg_kd = indicator.stochrsi(df.close)
+        # k, d = indicator.stochrsi(df.close)
         # plotter.line(k, color='blue', width=2)
         # plotter.line(d, color='red', width=2)
         
