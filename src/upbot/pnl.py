@@ -427,21 +427,22 @@ class App(cmd2.Cmd):
         df['ema'] = indicator.ema(df.close)
         plotter.line(df['ema'], color='blue', width=2)
 
-        # k, d, avg_kd = indicator.stochrsi(df.close)
-        # plotter.line(k, color='blue', width=2, ax_index=1)
-        # plotter.line(d, color='red', width=2, ax_index=1)
-        
-        wt1, wt2, avg_wt = indicator.wavetrend(df.high, df.low, df.close)
-        plotter.line(wt1, color='green', width=2, ax_index=1)
-        plotter.line(wt2, color='red', width=2, ax_index=1)
-
         buy_line, buy_label, sell_line, sell_label = indicator.mysignal(df.high, df.low, df.close)
         plotter.buy_line(df[buy_line]['low'])
         plotter.buy_label(df[buy_label]['low'])
 
         plotter.sell_line(df[sell_line]['high'])
         plotter.sell_label(df[sell_label]['high'])
-
+        
+        wt1, wt2, avg_wt = indicator.wavetrend(df.high, df.low, df.close)
+        plotter.set_ax(1)
+        plotter.line(wt1, color='green', width=2)
+        plotter.line(wt2, color='red', width=2)
+        
+        # k, d, avg_kd = indicator.stochrsi(df.close)
+        # plotter.line(k, color='blue', width=2)
+        # plotter.line(d, color='red', width=2)
+        
 
         plotter.show()
 
