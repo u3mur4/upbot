@@ -20,7 +20,7 @@ def stochrsi(close: pd.Series, *args, **kwargs) -> tuple[pd.Series, pd.Series]:
     k, d = srsi.stochrsi_k() * 100, srsi.stochrsi_d() * 100
     return k, d
 
-def average(*datas: tuple[pd.Series]):
+def avg(*datas: tuple[pd.Series]):
     # Ensure all Series have the same index
     for series in datas[1:]:
         if not datas[0].index.equals(series.index):
@@ -69,8 +69,8 @@ def mysignal(high: pd.Series, low: pd.Series, close: pd.Series):
     plow = pivotlow(low)
     phigh = pivothigh(high)
 
-    avg_wt = average(wt1, wt2)
-    avg_kd = average(k, d)
+    avg_wt = avg(wt1, wt2)
+    avg_kd = avg(k, d)
 
     buy_line_mask = (avg_wt <= -50) & (avg_kd <= 20)
     buy_label_mask = buy_line_mask & plow
