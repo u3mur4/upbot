@@ -12,7 +12,7 @@ from multiprocessing.pool import ThreadPool
 
 from upbot.util import first_kline_date
 
-class _BinanceMarketDataDownloader:
+class _BinanceHistoricalDataDownloader:
     def __init__(self, symbol: str, urls: list[str], cache_dir: str, checksum: bool = False) -> None:
         self.symbol = symbol
         self.urls = urls
@@ -172,7 +172,7 @@ class BinanceMarketDataKlineBuilder:
         return pd.concat(results, ignore_index=True, sort=False)
 
     def run(self, interval="1min"):
-        downloader = _BinanceMarketDataDownloader(
+        downloader = _BinanceHistoricalDataDownloader(
             self.symbol, self.urls, BinanceMarketDataKlineBuilder.BINANCE_MARKET_DATA_CACHE_DIR, checksum=self.checksum
         )
         files = downloader.run()
@@ -246,7 +246,7 @@ class BinanceMarketDataAggTradeBuilder:
         return pd.concat(results, ignore_index=True, sort=False)
 
     def run(self, interval="1min"):
-        downloader = _BinanceMarketDataDownloader(
+        downloader = _BinanceHistoricalDataDownloader(
             self.symbol,
             self.urls,
             BinanceMarketDataAggTradeBuilder.BINANCE_MARKET_DATA_CACHE_DIR,
