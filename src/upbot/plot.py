@@ -58,7 +58,7 @@ class Plotter:
         self.label(data, labels=pd.Series(len(data)*["Sell"], index=data.index), color='#cf0e3b')
 
     def candlestick(self, kline: Kline):
-        df = kline.df[["date", "open", "close", "high", "low"]]
+        df = kline.df[["open", "close", "high", "low"]]
         fplt.candlestick_ochl(df, ax=self.axs[0])
 
     def show(self):
