@@ -35,7 +35,7 @@ class Plotter:
     def sell_marker(self, data, **kwargs):
         self.marker(data, color='#cf0e3b', style='v', legend='sell', width=2, **kwargs)
 
-    def line(self, data, color=None, width=None, **kwargs):
+    def line(self, data, color=None, width=1, **kwargs):
         if data.empty:
             return
         fplt.plot(data, ax=self.ax, color=color, style="-", width=width, **kwargs)
