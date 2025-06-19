@@ -28,14 +28,14 @@ from upbot.plot import Plotter
 
 
 class Kline:
-    def __init__(self, symbol: str, interval: str | timedelta = timedelta(minutes=5)):
+    def __init__(self, symbol: str, interval: str | timedelta = timedelta(minutes=5), load_cache=True):
         self.log = structlog.get_logger(symbol=symbol)
         self.symbol = symbol.upper()
         # s = time.monotonic()
-        self.df = Kline.load_cache(symbol)
+        self.df = Kline.load_cache(symbol) if load_cache else None
         # print(f"Elapsed time: {time.monotonic()-s:.6f} seconds")
         if self.df is None:
-            self.df = pd.DataFrame()
+            self.df = pd.DataFrame(columns=['open', 'high', 'low', 'close', 'volume'])
         self._interval = None
         self.interval = interval
         self.log = self.log.bind(interval=self.interval_str)
@@ -211,8 +211,7 @@ class Kline:
         close_price: float,
         volume: float = 0,
     ):
-        row = pd.Series([open_price, high_price, low_price, close_price, volume], index=open_time)
-        self.df = self.df.append(row)
+        self.df.loc[open_time] = [open_price, high_price, low_price, close_price, volume]
 
     def extend(self, open_time, open_price, high_price, low_price, close_price, volume):
         if not isinstance(open_price, list):
@@ -265,7 +264,7 @@ class Kline:
 
     def plot(self):
         plotter = Plotter()
-        plotter.candlestick(self.df)
+        plotter.candlestick_ochl(self.df)
         plotter.show()
 
     def __iter__(self):
@@ -281,9 +280,9 @@ class Kline:
 
     def __getitem__(self, index) -> Bar | list[Bar]:
         if isinstance(index, slice):
-            index[0] = self.find_closest_int_index(index[0])
-            index[1] = self.find_closest_int_index(index[1]) if len(index) > 1 else index[1]
-            start, stop, step = index.indices(len(self))
+            start = self.find_closest_int_index(index.start)
+            stop = self.find_closest_int_index(index.stop) if index.stop else index.stop
+            start, stop, step = slice(start, stop, index.step).indices(len(self))
             return [Bar(self, index) for index in range(start, stop, step)]
         else:
             return Bar(self, self.find_closest_int_index(index))
