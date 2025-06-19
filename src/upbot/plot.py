@@ -3,11 +3,6 @@ from __future__ import annotations
 import finplot as fplt
 import pandas as pd
 
-from typing import TYPE_CHECKING
-if TYPE_CHECKING:
-    from upbot.kline import Kline
-
-
 class Plotter:
     def __init__(self, title: str = None, rows:int=1) -> None:
         axs = fplt.create_plot(title=title, rows=rows)
@@ -57,9 +52,8 @@ class Plotter:
     def sell_label(self, data):
         self.label(data, labels=pd.Series(len(data)*["Sell"], index=data.index), color='#cf0e3b')
 
-    def candlestick(self, kline: Kline):
-        df = kline.df[["open", "close", "high", "low"]]
-        fplt.candlestick_ochl(df, ax=self.axs[0])
+    def candlestick(self, data):
+        fplt.candlestick_ochl(data, ax=self.axs[0])
 
     def show(self):
         fplt.show()

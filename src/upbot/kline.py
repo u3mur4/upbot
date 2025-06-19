@@ -265,7 +265,7 @@ class Kline:
 
     def plot(self):
         plotter = Plotter()
-        plotter.candlestick(self)
+        plotter.candlestick(self.df)
         plotter.show()
 
     def __iter__(self):

@@ -409,7 +409,7 @@ class App(cmd2.Cmd):
         kline.limit(position.orders[0].date - margin, end_date)
 
         plotter = Plotter(title=kline.symbol, rows=2)
-        plotter.candlestick(kline)
+        plotter.candlestick(kline.df)
 
         order_df = pd.DataFrame([vars(order) for order in position.orders])
         order_df['date'] = order_df['date'].apply(lambda date: kline[date].open_time - timedelta(hours=2))
