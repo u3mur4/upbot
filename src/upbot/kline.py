@@ -274,8 +274,9 @@ class Kline:
         self.df = pd.concat([self.df, df1], ignore_index=True, sort=False)
 
     def plot(self):
-        plotter = Plotter(self)
-        plotter.plot()
+        plotter = Plotter()
+        plotter.candlestick(self)
+        plotter.show()
 
     def __iter__(self):
         return iter(Bar(self, 0))
