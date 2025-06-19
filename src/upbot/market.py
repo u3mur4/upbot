@@ -4,7 +4,7 @@ from binance.spot import Spot
 from upbot.util import filecache
 
 
-@filecache
+@filecache()
 def trading_symbols(quote_asset=None):
     spot = Spot()
     info = spot.exchange_info()
@@ -17,12 +17,12 @@ def trading_symbols(quote_asset=None):
 
     return [symbol["symbol"] for symbol in symbols]
 
-@filecache
+@filecache()
 def _coingecko_markets():
     params = {"vs_currency": "usd", "order": "market_cap_desc", "per_page": "100", "page": "1", "sparkline": "false"}
     return requests.get("https://api.coingecko.com/api/v3/coins/markets", params=params).json()
 
-@filecache
+@filecache()
 def _coingecko_stablecoins():
     params = {"vs_currency": "usd", "order": "market_cap_desc", "per_page": "100", "page": "1", "sparkline": "false", "category": "stablecoins"}
     return requests.get("https://api.coingecko.com/api/v3/coins/markets", params=params).json()
@@ -31,7 +31,7 @@ def _coingecko_stablecoins():
 def top_markets(n: int = 10, quote=None, exclude=None, exclude_stable=True):
     stable_coin = []
     if exclude_stable:
-        stable_coin = [data["symbol"] for data in _coingecko_stablecoins()]
+        stable_coin = [data["symbol"].upper() for data in _coingecko_stablecoins()]
     result = []
 
     if quote:
