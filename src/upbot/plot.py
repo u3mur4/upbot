@@ -4,25 +4,27 @@ import finplot as fplt
 import pandas as pd
 
 class Plotter:
-    def __init__(self, title: str = None, rows:int=1) -> None:
+    def __init__(self, title: str = None, rows:int=1, live=None) -> None:
         axs = fplt.create_plot(title=title, rows=rows)
         self.axs = axs if isinstance(axs, list) else [axs]
-        self.ax_index = 0
-        self.overlay = False
+        self.ax = self.axs[0]
+        self.lives = fplt.live(live) if live else []
+        self.base = fplt
 
-    @property
-    def ax(self):
-        ax = self.axs[self.ax_index]
-        return ax.overlay() if self.overlay else ax
+    def set_live(self, index):
+        self.base = fplt if index is None else self.lives[index]
 
-    def set_ax(self, index: int, overlay:bool = False):
-        self.ax_index = index
-        self.overlay = overlay
+    def set_ax(self, index: int, overlay:bool = False, **overlay_kwargs):
+        ax = self.axs[index]
+        if overlay:
+            ax = ax.overlay(**overlay_kwargs)
+        self.ax = ax
+        return ax
 
     def marker(self, data, color=None, style=None, legend=None, **kwargs):
         if data.empty:
             return
-        fplt.plot(data, ax=self.ax, color=color, style=style, legend=legend, **kwargs)
+        self.base.plot(data, ax=self.ax, color=color, style=style, legend=legend, **kwargs)
     
     def buy_marker(self, data, **kwargs):
         self.marker(data, color='#4a5', style='^', legend='buy', width=2, **kwargs)
@@ -33,7 +35,10 @@ class Plotter:
     def line(self, data, color=None, width=1, **kwargs):
         if data.empty:
             return
-        fplt.plot(data, ax=self.ax, color=color, style="-", width=width, **kwargs)
+        self.base.plot(data, ax=self.ax, color=color, style="-", width=width, **kwargs)
+    
+    def h_line(self, time):
+        self.base.add_line((time,10), (time,20), color='#993', ax=self.ax)
     
     def buy_line(self, data, **kwargs):
         self.line(data, color='#4a5', width=3, **kwargs)
@@ -44,7 +49,7 @@ class Plotter:
     def label(self, data, labels, color=None):
         if data.empty:
             return
-        fplt.labels(data, labels=labels, ax=self.ax, color=color)
+        self.base.labels(data, labels=labels, ax=self.ax, color=color)
     
     def buy_label(self, data):
         self.label(data, labels=pd.Series(len(data)*["Buy"], index=data.index), color='#4a5')
@@ -52,8 +57,8 @@ class Plotter:
     def sell_label(self, data):
         self.label(data, labels=pd.Series(len(data)*["Sell"], index=data.index), color='#cf0e3b')
 
-    def candlestick(self, data):
-        fplt.candlestick_ochl(data, ax=self.axs[0])
+    def candlestick(self, data, *args, **kwargs):
+        return self.base.candlestick_ochl(data['open close high low'.split()], ax=self.ax)
 
     def show(self):
         fplt.show()
