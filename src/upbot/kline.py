@@ -57,8 +57,8 @@ class Kline:
             return pd.read_parquet(Kline.cache_file(symbol))
 
     @property
-    def open_times(self) -> pd.Series:
-        return self.df.date
+    def open_times(self) -> pd.DatetimeIndex:
+        return self.df.index
 
     @property
     def opens(self) -> pd.Series:
@@ -116,23 +116,16 @@ class Kline:
         if isinstance(interval, str) and interval.endswith("m"):
             interval = interval + "in"
 
-        df = self.df.set_index("date")
         logic = {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
-        df = df.resample(interval).apply(logic)
-        df = df.dropna()
-        df = df.reset_index(level=0)
-
-        self.df = df
+        self.df = self.df.resample(interval).apply(logic).dropna()
 
     def save(self, path=None) -> None:
         if self.interval != timedelta(minutes=5) and path is None:
             raise ValueError("cannot save upsampled data to default location")
 
-        df = self.df.copy()
-
         # write to tmp path and move it to location to make sure the file doesn't get corrupted if abnormaly exiting
         tmpPath = NamedTemporaryFile(delete=False)
-        df.to_parquet(tmpPath)
+        self.df.to_parquet(tmpPath)
         shutil.move(tmpPath.name, path or Kline.cache_file(self.symbol))
 
         # dump meta data
@@ -182,34 +175,32 @@ class Kline:
 
         return weights[0]
 
-    def time_to_index(self, time: datetime) -> int:
-        if isinstance(time, float):
-            time = datetime.fromtimestamp(time)
-        return bisect_left(self.df.date, time)
-
-    def _calc_index(self, value: datetime | timedelta | str | int) -> int:
-        if value is None:
-            return None
+    def find_closest_int_index(self, value: datetime | timedelta | str | int | float) -> int:
         if isinstance(value, str):
             if seconds := timeparse(value):
                 value = timedelta(seconds=seconds)
             elif date := dateparser.parse(value, settings={"TIMEZONE": "utc", "RETURN_AS_TIMEZONE_AWARE": False}):
                 value = date
+
         if isinstance(value, timedelta):
-            return self.time_to_index(self.open_times.iloc[-1] - value)
+            value = self[-1].open_time - value
+        
+        if isinstance(value, float):
+            value = pd.to_datetime(value, unit="ms")
+
         if isinstance(value, datetime):
-            return self.time_to_index(value)
+            # Find the closest row to the specified datetime
+            value = int(self.df.index.searchsorted(value))
+
         if isinstance(value, int):
             return value
+
         raise ValueError("invalid index value")
 
     def limit(self, start: datetime | timedelta | str | int, end: datetime | timedelta | str | int = None):
-        start_index = self._calc_index(start) or 0
-        if start_index == len(self):
-            raise ValueError("invalid start date")
-        end_index = self._calc_index(end) or len(self)
-
-        self.df = self.df[start_index:end_index].reset_index(drop=True)
+        start_index = self.find_closest_int_index(start) if start is not None else 0
+        end_index = self.find_closest_int_index(end) if end is not None else len(self) - 1
+        self.df = self.df.iloc[start_index:end_index+1]
 
     def append(
         self,
@@ -220,8 +211,8 @@ class Kline:
         close_price: float,
         volume: float = 0,
     ):
-        row = pd.Series([open_time, open_price, high_price, low_price, close_price, volume], index=self.df.columns)
-        self.df = self.df.append(row, ignore_index=True)
+        row = pd.Series([open_price, high_price, low_price, close_price, volume], index=open_time)
+        self.df = self.df.append(row)
 
     def extend(self, open_time, open_price, high_price, low_price, close_price, volume):
         if not isinstance(open_price, list):
@@ -241,8 +232,8 @@ class Kline:
 
         # update bars that is already is in
         while open_time:
-            index = self.time_to_index(open_time[0])
-            if index >= len(self):
+            index = self.find_closest_int_index(open_time[0])
+            if index >= len(self) or self[index].open_time != open_time[0]:
                 break
 
             bar = Bar(self, index)
@@ -262,16 +253,15 @@ class Kline:
 
         df1 = pd.DataFrame(
             dict(
-                date=open_time,
                 open=open_price,
                 high=high_price,
                 low=low_price,
                 close=close_price,
                 volume=volume,
-            )
+            ), index=open_time
         )
 
-        self.df = pd.concat([self.df, df1], ignore_index=True, sort=False)
+        self.df = pd.concat([self.df, df1])
 
     def plot(self):
         plotter = Plotter()
@@ -290,17 +280,13 @@ class Kline:
         return other
 
     def __getitem__(self, index) -> Bar | list[Bar]:
-        if isinstance(index, int):
-            if index < 0:
-                index = len(self) + index
-            if index >= len(self):
-                raise IndexError
-            return Bar(self, index)
-        elif isinstance(index, slice):
+        if isinstance(index, slice):
+            index[0] = self.find_closest_int_index(index[0])
+            index[1] = self.find_closest_int_index(index[1]) if len(index) > 1 else index[1]
             start, stop, step = index.indices(len(self))
             return [Bar(self, index) for index in range(start, stop, step)]
         else:
-            return Bar(self, self._calc_index(index))
+            return Bar(self, self.find_closest_int_index(index))
 
 
 class LiveKline(Kline):

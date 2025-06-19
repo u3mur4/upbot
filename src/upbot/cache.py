@@ -156,20 +156,17 @@ class BinanceMarketDataKlineBuilder:
 
         df = pd.read_csv(file_path, header=None, usecols=[0, 1, 2, 3, 4, 5])
         df.rename(columns={0: "date", 1: "open", 2: "high", 3: "low", 4: "close", 5: "volume"}, inplace=True)
-        if interval:
-            df["date"] = pd.to_datetime(df["date"], unit="ms")
-            df.set_index("date", inplace=True)
-            df = df.resample(interval).aggregate(
-                {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
-            )
-            df.reset_index(inplace=True)
-        df.index = pd.RangeIndex(len(df.index))
+        df["date"] = pd.to_datetime(df["date"], unit="ms")
+        df.set_index("date", inplace=True)
+        df = df.resample(interval).aggregate(
+            {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
+        )
         return df
 
     def _load_all_files(self, files: list[str], interval: str):
         params = zip(files, len(files) * [interval])
         results = ThreadPool().imap(self._load_df, params)
-        return pd.concat(results, ignore_index=True, sort=False)
+        return pd.concat(results, sort=False)
 
     def run(self, interval="1min"):
         downloader = _BinanceHistoricalDataDownloader(
@@ -276,7 +273,5 @@ class BinanceMarketDataAggTradeBuilder:
         df = df.resample(interval).apply(
             {"price": "mean", "quantity": "sum", "cum_vol": "last", "cum_vol_btc": "last"}
         )
-        df.reset_index(inplace=True)
-        df.index = pd.RangeIndex(len(df.index))
         return df
 

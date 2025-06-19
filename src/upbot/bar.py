@@ -5,56 +5,53 @@ from datetime import timedelta, datetime
 class Bar:
     def __init__(self, kline, index: int) -> None:
         self.kline = kline
+        self.df = self.kline.df
         self.index = index
         self._iter = 0
 
     @property
     def open_time(self) -> datetime:
-        return self.kline.df.loc[self.index, "date"]
-
-    @open_time.setter
-    def open_time(self, open_time):
-        self.kline.df.loc[self.index, "date"] = open_time
+        return self.df.index[self.index]
 
     @property
     def open(self) -> float:
-        return self.kline.df.loc[self.index, "open"]
+        return self.df.iat[self.index, self.df.columns.get_loc("open")]
 
     @open.setter
     def open(self, open: float):
-        self.kline.df.loc[self.index, "open"] = open
+        self.df.iat[self.index, self.df.columns.get_loc("open")] = open
 
     @property
     def high(self) -> float:
-        return self.kline.df.loc[self.index, "high"]
+        return self.df.iat[self.index, self.df.columns.get_loc("high")]
 
     @high.setter
     def high(self, high: float):
-        self.kline.df.loc[self.index, "high"] = high
+        self.df.iat[self.index, self.df.columns.get_loc("high")] = high
 
     @property
     def low(self) -> float:
-        return self.kline.df.loc[self.index, "low"]
+        return self.df.iat[self.index, self.df.columns.get_loc("low")]
 
     @low.setter
     def low(self, low: float):
-        self.kline.df.loc[self.index, "low"] = low
+        self.df.iat[self.index, self.df.columns.get_loc("low")] = low
 
     @property
     def close(self) -> float:
-        return self.kline.df.loc[self.index, "close"]
+        return self.df.iat[self.index, self.df.columns.get_loc("close")]
 
     @close.setter
     def close(self, close: float):
-        self.kline.df.loc[self.index, "close"] = close
+        self.df.iat[self.index, self.df.columns.get_loc("close")] = close
 
     @property
     def volume(self) -> float:
-        return self.kline.df.loc[self.index, "volume"]
+        return self.df.iat[self.index, self.df.columns.get_loc("volume")]
 
     @volume.setter
     def volume(self, volume: float):
-        self.kline.df.loc[self.index, "volume"] = volume
+        self.df.iat[self.index, self.df.columns.get_loc("volume")] = volume
 
     def percent(self) -> float:
         return (self.close / self.open - 1) * 100
@@ -66,7 +63,7 @@ class Bar:
         return not self.up()
 
     def valid(self) -> bool:
-        return self.index >= 0 and self.index < len(self.kline.df)
+        return self.index >= 0 and self.index < len(self.df)
     
     def __iter__(self) -> Bar:
         self._iter = 0
@@ -83,11 +80,11 @@ class Bar:
         return self.index
 
     def __add__(self, other: timedelta):
-        index = self.kline.time_to_index(self.open_time + other)
+        index = self.kline.find_closest_int_index(self.open_time + other)
         return Bar(self.kline, index)
 
     def __sub__(self, other: timedelta):
-        index = self.kline.time_to_index(self.open_time - other)
+        index = self.kline.find_closest_int_index(self.open_time - other)
         return Bar(self.kline, index)
 
     def __str__(self) -> str:
