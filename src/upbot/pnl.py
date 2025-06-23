@@ -147,7 +147,7 @@ class PositionTable:
             pnl_base_txt = f"{pnl/asset_price:<+6.02f}{self._base_symbol()}"
 
         pnl_percent = pnl / abs(order.total) * 100
-        pnl_percent_txt = f"{pnl_percent:+0.2f}%"
+        pnl_percent_txt = f"{pnl_percent:+6.2f}%"
 
         return pnl_txt, pnl_base_txt, pnl_percent_txt
 
@@ -164,15 +164,12 @@ class PositionTable:
         if price == 0:
             return "-"
 
-        price_str = f"{price:+0.8f}" if add_sign else f"{price:0.8f}"
-        usd_str = ""
-        if self.btc_price:
-            if add_sign:
-                usd_str = f" {price*self.btc_price:>+6.02f}$"
-            else:
-                usd_str = f" {price*self.btc_price:>6.02f}$"
+        if self._quote_symbol() == "USDT":
+            price_str = f"{price:+8.03f}$" if add_sign else f"{price:8.03f}$"
+        elif self._quote_symbol() == "BTC":
+            price_str = f"{price:+0.8f}" if add_sign else f"{price:0.8f}"
 
-        return price_str + usd_str
+        return price_str
 
     def _format_index(self, index) -> str:
         return f"{index+1:2d}"
@@ -454,4 +451,4 @@ def calculator_main(symbol: str):
 if __name__ == '__main__':
     # kline = LiveKline("LINKBTC")
     # kline.on_update = lambda kline: print(kline[-1].close)
-    calculator_main("LINKBTC")
+    calculator_main("LINKUSDT")
