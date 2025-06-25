@@ -39,11 +39,13 @@ class Bar:
 
     @property
     def close(self) -> float:
-        return self.df.iat[self.index, self.df.columns.get_loc("close")]
+        # return self.df.at[(self.df.index[self.index], "close")]
+        return self.df.values[self.index, self.df.columns.get_loc("close")]
 
     @close.setter
     def close(self, close: float):
-        self.df.iat[self.index, self.df.columns.get_loc("close")] = close
+        # self.df.iat[self.index, self.df.columns.get_loc("close")] = close
+        self.df.values[self.index, self.df.columns.get_loc("close")] = close
 
     @property
     def volume(self) -> float:
