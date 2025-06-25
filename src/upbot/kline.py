@@ -16,7 +16,7 @@ from tempfile import NamedTemporaryFile
 from binance.spot import Spot
 from binance.websocket.spot.websocket_stream import SpotWebsocketStreamClient as WebsocketClient
 from pathlib import Path
-from datetime import timedelta, datetime
+from datetime import timedelta, datetime, date
 from bisect import bisect_left
 
 
@@ -179,14 +179,18 @@ class Kline:
         if isinstance(value, str):
             if seconds := timeparse(value):
                 value = timedelta(seconds=seconds)
-            elif date := dateparser.parse(value, settings={"TIMEZONE": "utc", "RETURN_AS_TIMEZONE_AWARE": False}):
-                value = date
+            elif date_ := dateparser.parse(value, settings={"TIMEZONE": "utc", "RETURN_AS_TIMEZONE_AWARE": False}):
+                value = date_
 
         if isinstance(value, timedelta):
             value = self[-1].open_time - value
         
         if isinstance(value, float):
             value = pd.to_datetime(value, unit="ms")
+        
+        if isinstance(value, date):
+            # Find the closest row to the specified datetime
+            value = datetime.combine(value, datetime.min.time())
 
         if isinstance(value, datetime):
             # Find the closest row to the specified datetime
@@ -264,7 +268,7 @@ class Kline:
 
     def plot(self):
         plotter = Plotter()
-        plotter.candlestick_ochl(self.df)
+        plotter.candlestick(self.df)
         plotter.show()
 
     def __iter__(self):
@@ -274,7 +278,7 @@ class Kline:
         return len(self.df)
 
     def copy(self) -> 'Kline':
-        other = Kline(self.symbol, interval=self.interval)
+        other = Kline(self.symbol, interval=self.interval, load_cache=False)
         other.df = self.df.copy()
         return other
 
