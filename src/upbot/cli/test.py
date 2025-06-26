@@ -97,7 +97,7 @@ def similiar():
     similiar_index = 0
 
     kline = Kline("LINKUSDT", "15m")
-    kline.limit("2020.01.01", "2023.11.27")
+    kline.limit_by_time("2020.01.01", "2023.11.27")
 
     predicted_kline, similar_wt, last_wt_window = get_predicted_kline(kline, window_size=window_size, stride=stride, similar_index=similiar_index, no_predicted_candles=no_predicted_candles)
 

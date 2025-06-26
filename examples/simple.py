@@ -26,7 +26,7 @@ def main():
 
 
     print("limit")
-    kline.limit("2023.01.01")
+    kline.limit_by_time("2023.01.01")
     print(kline[0])
     print(kline[-1])
     print(f'len: {len(kline)}')

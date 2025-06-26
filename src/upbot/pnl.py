@@ -403,7 +403,7 @@ class App(cmd2.Cmd):
         margin = kline.interval * 100
 
         end_date = position.orders[-1].date + margin if position.closed else None
-        kline.limit(position.orders[0].date - margin, end_date)
+        kline.limit_by_time(position.orders[0].date - margin, end_date)
 
         plotter = Plotter(title=kline.symbol, rows=2)
         plotter.candlestick_ochl(kline.df)
