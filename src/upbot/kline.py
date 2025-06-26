@@ -14,10 +14,15 @@ from typing import Iterator, Self
 from pytimeparse.timeparse import timeparse
 from tempfile import NamedTemporaryFile
 from binance.spot import Spot
-from binance.websocket.spot.websocket_stream import SpotWebsocketStreamClient as WebsocketClient
+from binance.websocket.spot.websocket_stream import (
+    SpotWebsocketStreamClient as WebsocketClient,
+)
 from pathlib import Path
 from datetime import timedelta, datetime, date
 from bisect import bisect_left
+from filecache import filecache
+from multiprocessing.pool import ThreadPool
+import tqdm
 
 
 from upbot.bar import Bar
@@ -28,14 +33,19 @@ from upbot.plot import Plotter
 
 
 class Kline:
-    def __init__(self, symbol: str, interval: str | timedelta = timedelta(minutes=5), load_cache=True):
+    def __init__(
+        self,
+        symbol: str,
+        interval: str | timedelta = timedelta(minutes=5),
+        load_cache=True,
+    ):
         self.log = structlog.get_logger(symbol=symbol)
         self.symbol = symbol.upper()
         # s = time.monotonic()
         self.df = Kline.load_cache(symbol) if load_cache else None
         # print(f"Elapsed time: {time.monotonic()-s:.6f} seconds")
         if self.df is None:
-            self.df = pd.DataFrame(columns=['open', 'high', 'low', 'close', 'volume'])
+            self.df = pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
         self._interval = None
         self.interval = interval
         self.log = self.log.bind(interval=self.interval_str)
@@ -116,7 +126,13 @@ class Kline:
         if isinstance(interval, str) and interval.endswith("m"):
             interval = interval + "in"
 
-        logic = {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
+        logic = {
+            "open": "first",
+            "high": "max",
+            "low": "min",
+            "close": "last",
+            "volume": "sum",
+        }
         self.df = self.df.resample(interval).apply(logic).dropna()
 
     def save(self, path=None) -> None:
@@ -134,7 +150,10 @@ class Kline:
         meta.save()
 
     def update(
-        self, cache_valid: timedelta | None = None, spot: Spot | None = None, save_if_updated: bool = True
+        self,
+        cache_valid: timedelta | None = None,
+        spot: Spot | None = None,
+        save_if_updated: bool = True,
     ) -> int:
         # empty
         if not len(self):
@@ -175,26 +194,30 @@ class Kline:
 
         return weights[0]
 
-    def find_closest_int_index(self, value: datetime | timedelta | str | int | float) -> int:
+    def find_closest_int_index(
+        self, value: datetime | timedelta | str | int | float
+    ) -> int:
         if isinstance(value, str):
             if seconds := timeparse(value):
                 value = timedelta(seconds=seconds)
-            elif date_ := dateparser.parse(value, settings={"TIMEZONE": "utc", "RETURN_AS_TIMEZONE_AWARE": False}):
+            elif date_ := dateparser.parse(
+                value, settings={"TIMEZONE": "utc", "RETURN_AS_TIMEZONE_AWARE": False}
+            ):
                 value = date_
 
         if isinstance(value, timedelta):
             value = self[-1].open_time - value
-        
+
         if isinstance(value, float):
             value = pd.to_datetime(value, unit="ms")
-        
+
         if isinstance(value, date) and not isinstance(value, datetime):
             # Convert date to datetime
             value = datetime.combine(value, datetime.min.time())
 
         if isinstance(value, datetime):
             # Find the closest row to the specified datetime
-            value = int(self.df.index.get_indexer([value], method='nearest')[0])
+            value = int(self.df.index.get_indexer([value], method="nearest")[0])
 
         if isinstance(value, int):
             return value
@@ -213,22 +236,24 @@ class Kline:
         """
         unit = time_str[-1]  # Get the unit (e.g., 'd', 'h', 'm')
         amount = int(time_str[:-1])  # Get the number part of the string
-        if unit == 'd':
+        if unit == "d":
             return timedelta(days=amount)
-        elif unit == 'h':
+        elif unit == "h":
             return timedelta(hours=amount)
-        elif unit == 'm':
+        elif unit == "m":
             return timedelta(minutes=amount)
-        elif unit == 'M': # mounth
-            return timedelta(weeks=4*amount)
-        elif unit == 'w':
+        elif unit == "M":  # mounth
+            return timedelta(weeks=4 * amount)
+        elif unit == "w":
             return timedelta(weeks=amount)
-        elif unit == 'y':
-            return timedelta(weeks=52*amount)
+        elif unit == "y":
+            return timedelta(weeks=52 * amount)
         else:
             raise ValueError(f"Unrecognized time unit: {unit}")
 
-    def limit_by_loockback(self, lookback: timedelta | str | None, offset: timedelta | str | None = None):
+    def limit_by_loockback(
+        self, lookback: timedelta | str | None, offset: timedelta | str | None = None
+    ):
         """
         Applies a time filter based on the lookback period and offset to limit the data.
 
@@ -243,8 +268,12 @@ class Kline:
         most_recent_time = self.df.index[-1]
 
         # Parse lookback and offset into timedelta objects if they are strings
-        lookback_delta = self._parse_time_delta(lookback) if isinstance(lookback, str) else lookback
-        offset_delta = self._parse_time_delta(offset) if isinstance(offset, str) else offset
+        lookback_delta = (
+            self._parse_time_delta(lookback) if isinstance(lookback, str) else lookback
+        )
+        offset_delta = (
+            self._parse_time_delta(offset) if isinstance(offset, str) else offset
+        )
 
         # Apply offset (if any) to the most recent time
         if offset_delta is not None:
@@ -259,10 +288,16 @@ class Kline:
         # Use the `limit` function to filter the DataFrame based on start and most recent times
         self.limit_by_time(start=start_time, end=most_recent_time)
 
-    def limit_by_time(self, start: datetime | timedelta | str | int, end: datetime | timedelta | str | int = None):
+    def limit_by_time(
+        self,
+        start: datetime | timedelta | str | int,
+        end: datetime | timedelta | str | int = None,
+    ):
         start_index = self.find_closest_int_index(start) if start is not None else 0
-        end_index = self.find_closest_int_index(end) if end is not None else len(self) - 1
-        self.df = self.df.iloc[start_index:end_index+1]
+        end_index = (
+            self.find_closest_int_index(end) if end is not None else len(self) - 1
+        )
+        self.df = self.df.iloc[start_index : end_index + 1]
 
     def append(
         self,
@@ -273,7 +308,13 @@ class Kline:
         close_price: float,
         volume: float = 0,
     ):
-        self.df.loc[open_time] = [open_price, high_price, low_price, close_price, volume]
+        self.df.loc[open_time] = [
+            open_price,
+            high_price,
+            low_price,
+            close_price,
+            volume,
+        ]
 
     def extend(self, open_time, open_price, high_price, low_price, close_price, volume):
         if not isinstance(open_price, list):
@@ -319,7 +360,8 @@ class Kline:
                 low=low_price,
                 close=close_price,
                 volume=volume,
-            ), index=open_time
+            ),
+            index=open_time,
         )
 
         self.df = pd.concat([self.df, df1])
@@ -335,7 +377,7 @@ class Kline:
     def __len__(self) -> int:
         return len(self.df)
 
-    def copy(self) -> 'Kline':
+    def copy(self) -> "Kline":
         other = Kline(self.symbol, interval=self.interval, load_cache=False)
         other.df = self.df.copy()
         return other
@@ -408,7 +450,9 @@ def historical_klines(
     klines_start_time = int(start_time.timestamp() * 1000)
     open_time, open, high, low, close, volume = [], [], [], [], [], []
     while True:
-        response = spot.klines(symbol=symbol, interval=interval, startTime=klines_start_time, limit=1000)
+        response = spot.klines(
+            symbol=symbol, interval=interval, startTime=klines_start_time, limit=1000
+        )
         usage = response["limit_usage"]
         weight = int(usage["x-mbx-used-weight"])
         weight1m = int(usage["x-mbx-used-weight-1m"])
@@ -428,18 +472,24 @@ def historical_klines(
         if weight > sleep_weight or weight1m > sleep_weight:
             time.sleep(1)
 
-    open_time = list(map(lambda timestamp: datetime.utcfromtimestamp(timestamp), open_time))
+    open_time = list(
+        map(lambda timestamp: datetime.utcfromtimestamp(timestamp), open_time)
+    )
 
     return open_time, open, high, low, close, volume, (weight, weight1m)
 
 
-def load_klines(symbols: list[str] = None, interval="5m", meta_filter=None, kline_filter=None) -> Iterator[Kline]:
+def load_klines(
+    symbols: list[str] = None, interval="5m", meta_filter=None, kline_filter=None
+) -> Iterator[Kline]:
     if symbols is None:
         symbols = cached_symbols(quote_asset="BTC")
 
     with ThreadPoolExecutor() as executor:
         future_to_symbol = {
-            executor.submit(__load_kline_worker, symbol, interval, meta_filter, kline_filter): symbol
+            executor.submit(
+                __load_kline_worker, symbol, interval, meta_filter, kline_filter
+            ): symbol
             for symbol in symbols
         }
 
@@ -457,10 +507,57 @@ def load_klines(symbols: list[str] = None, interval="5m", meta_filter=None, klin
 def __load_kline_worker(symbol, interval, meta_filter, kline_filter):
     meta = KlineMeta.load(symbol)
 
-    if meta_filter is None and meta.default_filter() or meta_filter is not None and meta_filter(meta):
+    if (
+        meta_filter is None
+        and meta.default_filter()
+        or meta_filter is not None
+        and meta_filter(meta)
+    ):
         return
 
     kline = Kline(symbol, interval)
     if kline_filter is not None and kline_filter(kline):
         return
     return kline
+
+
+@filecache(24 * 60 * 60)
+def binance_all_trading_symbols(quote=None):
+    spot = Spot()
+    info = spot.exchange_info()
+
+    symbols = info["symbols"]
+    symbols = list(filter(lambda symbol: symbol["status"] == "TRADING", symbols))
+    if quote:
+        symbols = list(
+            filter(lambda symbol: symbol["quoteAsset"] == str(quote).upper(), symbols)
+        )
+
+    return [symbol["symbol"] for symbol in symbols]
+
+
+def update_klines(quote=None, no_progress=False, symbols=None):
+    if quote:
+        quote = quote.upper()
+
+    trading_symbols = binance_all_trading_symbols(quote=quote)
+
+    if symbols:
+        symbols = list(map(str.upper, symbols))
+        trading_symbols = list(
+            filter(
+                lambda symbol: symbol in symbols
+                or (symbol.removesuffix(quote) in symbols),
+                trading_symbols,
+            )
+        )
+
+    def update(symbol: str):
+        kline = Kline(symbol)
+        return kline.symbol, kline.update()
+
+    results = ThreadPool(2).imap(update, trading_symbols)
+
+    pbar = tqdm.tqdm(results, disable=no_progress, total=len(trading_symbols))
+    for return_value in pbar:
+        pass
