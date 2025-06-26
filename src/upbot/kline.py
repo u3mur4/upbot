@@ -188,20 +188,78 @@ class Kline:
         if isinstance(value, float):
             value = pd.to_datetime(value, unit="ms")
         
-        if isinstance(value, date):
-            # Find the closest row to the specified datetime
+        if isinstance(value, date) and not isinstance(value, datetime):
+            # Convert date to datetime
             value = datetime.combine(value, datetime.min.time())
 
         if isinstance(value, datetime):
             # Find the closest row to the specified datetime
-            value = int(self.df.index.searchsorted(value))
+            value = int(self.df.index.get_indexer([value], method='nearest')[0])
 
         if isinstance(value, int):
             return value
 
-        raise ValueError("invalid index value")
+        raise ValueError("invalid value")
 
-    def limit(self, start: datetime | timedelta | str | int, end: datetime | timedelta | str | int = None):
+    def _parse_time_delta(self, time_str: str) -> timedelta:
+        """
+        Helper function to parse strings like '1d', '3h' into timedelta objects.
+
+        Parameters:
+        - time_str: A string representing a time period (e.g., '1d', '3h').
+
+        Returns:
+        - A timedelta object representing the time delta.
+        """
+        unit = time_str[-1]  # Get the unit (e.g., 'd', 'h', 'm')
+        amount = int(time_str[:-1])  # Get the number part of the string
+        if unit == 'd':
+            return timedelta(days=amount)
+        elif unit == 'h':
+            return timedelta(hours=amount)
+        elif unit == 'm':
+            return timedelta(minutes=amount)
+        elif unit == 'M': # mounth
+            return timedelta(weeks=4*amount)
+        elif unit == 'w':
+            return timedelta(weeks=amount)
+        elif unit == 'y':
+            return timedelta(weeks=52*amount)
+        else:
+            raise ValueError(f"Unrecognized time unit: {unit}")
+
+    def limit_by_loockback(self, lookback: timedelta | str | None, offset: timedelta | str | None = None):
+        """
+        Applies a time filter based on the lookback period and offset to limit the data.
+
+        Parameters:
+        - lookback: Time range to look back from the most recent data (e.g., '1d', '1w', '1m').
+        - offset: Time to offset from the most recent data (e.g., '1d', '3h'). Defaults to None.
+        """
+        if len(self) == 0:
+            return
+
+        # Get the current most recent time in the dataset
+        most_recent_time = self.df.index[-1]
+
+        # Parse lookback and offset into timedelta objects if they are strings
+        lookback_delta = self._parse_time_delta(lookback) if isinstance(lookback, str) else lookback
+        offset_delta = self._parse_time_delta(offset) if isinstance(offset, str) else offset
+
+        # Apply offset (if any) to the most recent time
+        if offset_delta is not None:
+            most_recent_time -= offset_delta
+
+        # Determine the start time by subtracting the lookback period from the (possibly offset) most recent time
+        if lookback_delta is not None:
+            start_time = most_recent_time - lookback_delta
+        else:
+            start_time = None  # If no lookback is provided, start at the beginning of the dataset
+
+        # Use the `limit` function to filter the DataFrame based on start and most recent times
+        self.limit_by_time(start=start_time, end=most_recent_time)
+
+    def limit_by_time(self, start: datetime | timedelta | str | int, end: datetime | timedelta | str | int = None):
         start_index = self.find_closest_int_index(start) if start is not None else 0
         end_index = self.find_closest_int_index(end) if end is not None else len(self) - 1
         self.df = self.df.iloc[start_index:end_index+1]
