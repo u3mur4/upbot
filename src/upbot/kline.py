@@ -233,7 +233,7 @@ class Kline:
         Applies a time filter based on the lookback period and offset to limit the data.
 
         Parameters:
-        - lookback: Time range to look back from the most recent data (e.g., '1d', '1w', '1m').
+        - lookback: Time range to look back from the most recent data (e.g., '1d', '1w', '1m'). Defaults to first candle.
         - offset: Time to offset from the most recent data (e.g., '1d', '3h'). Defaults to None.
         """
         if len(self) == 0:
