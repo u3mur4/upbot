@@ -91,3 +91,4 @@ ENV/
 
 .vscode
 data
+*.py.cache
