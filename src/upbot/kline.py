@@ -155,8 +155,8 @@ class Kline:
         spot: Spot | None = None,
         save_if_updated: bool = True,
     ) -> int:
-        # empty
-        if not len(self):
+        # use market data builder if kline is empty or older than 30 days
+        if not len(self) or datetime.utcnow() - self[-1].open_time > timedelta(days=30):
             try:
                 builer = BinanceMarketDataKlineBuilder(self.symbol)
                 self.df = builer.run()
