@@ -178,8 +178,6 @@ class Kline:
         # update a previous, it my was a fraction candle not full
         start_time -= self.interval * 2
 
-        self.log.info("updating cache", start_time=start_time.isoformat())
-
         try:
             open_time, open, high, low, close, volume, weights = historical_klines(
                 self.symbol, self.interval_str, start_time, spot
@@ -188,6 +186,9 @@ class Kline:
         except Exception as e:
             self.log.warn("cache update exception", exception=str(e))
             return 0, 0
+        
+        self.log.info("cache updated", start_time=start_time.isoformat(), weight=weights[0])
+
 
         if save_if_updated:
             self.save()
