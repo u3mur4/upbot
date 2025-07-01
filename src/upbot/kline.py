@@ -62,9 +62,49 @@ class Kline:
         return Kline.cache_dir().joinpath(f"{symbol.upper()}.parquet")
 
     @staticmethod
+    def cached_symbols(quote: str = None) -> list[str]:
+        result = []
+
+        for kline_cache_path in glob.glob(str(Kline.cache_file("*"))):
+            _, tail = os.path.split(kline_cache_path)
+            symbol = tail.removesuffix(".parquet")
+            result.append(symbol.upper())
+
+        if quote:
+            quote = quote.upper()
+            result = list(filter(lambda symbol: symbol.endswith(quote), result))
+
+        return result
+
+    @staticmethod
     def load_cache(symbol) -> pd.DataFrame:
         with contextlib.suppress(FileNotFoundError):
             return pd.read_parquet(Kline.cache_file(symbol))
+
+    @staticmethod
+    def load(
+        symbols: list[str] = None, interval="5m", quote=None, meta_filter=None, kline_filter=None
+    ) -> Iterator["Kline"]:
+        if symbols is None:
+            symbols = Kline.cached_symbols(quote=quote)
+
+        with ThreadPoolExecutor() as executor:
+            future_to_symbol = {
+                executor.submit(
+                    _load_kline_worker, symbol, interval, meta_filter, kline_filter
+                ): symbol
+                for symbol in symbols
+            }
+
+            for future in as_completed(future_to_symbol):
+                symbol = future_to_symbol[future]
+                future_to_symbol.pop(future)  # remove future for memory saving
+                try:
+                    kline = future.result()
+                    if kline is not None:
+                        yield kline
+                except Exception as exc:
+                    print("%r generated an exception: %s" % (symbol, exc))
 
     @property
     def open_times(self) -> pd.DatetimeIndex:
@@ -186,9 +226,10 @@ class Kline:
         except Exception as e:
             self.log.warn("cache update exception", exception=str(e))
             return 0, 0
-        
-        self.log.info("cache updated", start_time=start_time.isoformat(), weight=weights[0])
 
+        self.log.info(
+            "cache updated", start_time=start_time.isoformat(), weight=weights[0]
+        )
 
         if save_if_updated:
             self.save()
@@ -427,21 +468,6 @@ class LiveKline(Kline):
             self.on_new_bar(self)
 
 
-def cached_symbols(quote_asset: str | None = None) -> list[str]:
-    result = []
-
-    for coin_path in glob.glob(str(Kline.cache_dir().joinpath("*.parquet"))):
-        _, tail = os.path.split(coin_path)
-        symbol = tail.removesuffix(".parquet")
-        result.append(symbol)
-
-    if quote_asset:
-        quote_asset = quote_asset.upper()
-        result = list(filter(lambda symbol: symbol.endswith(quote_asset), result))
-
-    return result
-
-
 def historical_klines(
     symbol: str, interval: str, start_time: datetime, spot: Spot = None
 ) -> tuple[list, list, list, list, list, list, tuple[int, int]]:
@@ -480,32 +506,7 @@ def historical_klines(
     return open_time, open, high, low, close, volume, (weight, weight1m)
 
 
-def load_klines(
-    symbols: list[str] = None, interval="5m", meta_filter=None, kline_filter=None
-) -> Iterator[Kline]:
-    if symbols is None:
-        symbols = cached_symbols(quote_asset="BTC")
-
-    with ThreadPoolExecutor() as executor:
-        future_to_symbol = {
-            executor.submit(
-                __load_kline_worker, symbol, interval, meta_filter, kline_filter
-            ): symbol
-            for symbol in symbols
-        }
-
-        for future in as_completed(future_to_symbol):
-            symbol = future_to_symbol[future]
-            future_to_symbol.pop(future)  # remove future for memory saving
-            try:
-                kline = future.result()
-                if kline is not None:
-                    yield kline
-            except Exception as exc:
-                print("%r generated an exception: %s" % (symbol, exc))
-
-
-def __load_kline_worker(symbol, interval, meta_filter, kline_filter):
+def _load_kline_worker(symbol, interval, meta_filter, kline_filter):
     meta = KlineMeta.load(symbol)
 
     if (
