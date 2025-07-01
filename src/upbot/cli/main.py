@@ -7,11 +7,10 @@ import glob
 def find_subcommands():
     main_path = os.path.dirname(__file__)
     command_files = glob.glob(os.path.join(main_path, "*.py"))
-    skip = ["main.py", "__init__.py"]
     return [
-        os.path.basename(f)[:-3]
+        os.path.basename(f)[:-3].removeprefix("cmd_")
         for f in command_files
-        if os.path.isfile(f) and os.path.basename(f) not in skip
+        if os.path.isfile(f) and os.path.basename(f).startswith("cmd_")
     ]
 
 
@@ -38,7 +37,7 @@ def main():
         if args.subcommand == subcommand:
             sys.argv.remove(subcommand)  # Remove the subcommand
             # import module
-            module = __import__("upbot.cli." + subcommand, fromlist=["main"])
+            module = __import__("upbot.cli." + 'cmd_' + subcommand, fromlist=["main"])
             # Call the main function
             module.main()
 
