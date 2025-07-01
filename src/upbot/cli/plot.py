@@ -13,7 +13,6 @@ def cli_parser():
     # Required positional argument for the crypto symbol
     parser.add_argument(
         "symbol",
-        type=str,
         help="The crypto symbol or ticker to retrieve and plot data for.",
     )
 

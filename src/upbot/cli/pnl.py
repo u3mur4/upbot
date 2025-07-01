@@ -3,8 +3,15 @@ import argparse
 
 
 def cli_parser():
-    parser = argparse.ArgumentParser(description="pnl")
-    parser.add_argument("symbol", type=str)
+    parser = argparse.ArgumentParser(description="pnl calculator")
+
+    # Required positional argument for the crypto symbol
+    parser.add_argument(
+        "symbol",
+        type=str,
+        help="The crypto symbol or ticker to calculate pnl for.",
+    )
+
     return parser
 
 
