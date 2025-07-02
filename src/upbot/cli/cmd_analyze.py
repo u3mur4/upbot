@@ -51,7 +51,11 @@ def main():
     else:
         raise ValueError(f"Invalid metric: {args.metric}")
 
-    analyzer.show_table()
+    if hasattr(analyzer, "show_table"):
+        analyzer.show_table()
+    else:
+        df = analyzer.get()
+        print(df)
 
     if args.plot:
         analyzer.plot()
