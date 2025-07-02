@@ -253,7 +253,7 @@ class Kline:
         if not len(self) or datetime.utcnow() - self[-1].open_time > timedelta(days=30):
             try:
                 builer = BinanceMarketDataKlineBuilder(self.symbol)
-                self.df = builer.run()
+                self.df = builer.run(interval="5min")
             except Exception as e:
                 print(f"error while downloading market data {self.symbol}\n{e}")
                 return 0
