@@ -24,7 +24,7 @@ def main():
     for subcommand in subcommands:
         subparsers.add_parser(subcommand, add_help=False)
 
-    # Parse only ls and sync subcommands
+    # Parse only subcommands
     args, _ = main_parser.parse_known_args()
 
     # If no subcommand is provided or -h/--help is passed, print custom help message
