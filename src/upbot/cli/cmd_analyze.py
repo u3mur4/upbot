@@ -58,7 +58,10 @@ def main():
         print(df)
 
     if args.plot:
-        analyzer.plot()
+        if hasattr(analyzer, "plot"):
+            analyzer.plot()
+        else:
+            print("Metric does not support plotting.")
 
 if __name__ == "__main__":
     main()
