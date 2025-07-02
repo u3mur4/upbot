@@ -59,7 +59,7 @@ def add_filtering_flags(
     )
     
     # Optional argument for filtering by symbols
-    parser.add_argument(
+    filtering_group.add_argument(
         "--symbol",
         nargs="+",
         help="Limit to one or more symbols to update kline data for (e.g., 'BTC', 'ETH')."
