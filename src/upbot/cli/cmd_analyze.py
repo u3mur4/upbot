@@ -4,6 +4,7 @@ from upbot.analysis.drawdown import Drawdown
 from upbot.analysis.coorelation import Coorelation
 from upbot.analysis.performance import Performance
 from upbot.analysis.wick import Wick
+from upbot.analysis.insight import Insight
 
 
 def cli_parser():
@@ -11,7 +12,7 @@ def cli_parser():
         description="Identify outperformer markets based on specified criteria."
     )
 
-    choices = ["drawdown", "coorelation", "performance", "wick", "price", "volume", "growth"]
+    choices = ["drawdown", "coorelation", "performance", "wick", "insight"]
     parser.add_argument(
         "--metric",
         choices=choices,
@@ -48,12 +49,18 @@ def main():
         analyzer = Performance(klines)
     elif args.metric == "wick":
         analyzer = Wick(klines)
+    elif args.metric == "insight":
+        analyzer = Insight(klines)
     else:
         raise ValueError(f"Invalid metric: {args.metric}")
 
     if hasattr(analyzer, "show_table"):
         analyzer.show_table()
     else:
+        # Set options to display all columns
+        import pandas as pd
+        pd.set_option('display.max_columns', None)  # Show all columns
+        pd.set_option('display.expand_frame_repr', False)  # Prevent wrapping to new lines
         df = analyzer.get()
         print(df)
 
