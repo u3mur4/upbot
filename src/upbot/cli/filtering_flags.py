@@ -57,23 +57,52 @@ def add_filtering_flags(
         type=int,
         help="Filter data points based on minimum number of bars. Provide an integer value.",
     )
+    
+    # Optional argument for filtering by symbols
+    parser.add_argument(
+        "--symbol",
+        nargs="+",
+        help="Limit to one or more symbols to update kline data for (e.g., 'BTC', 'ETH')."
+    )
+    
+    # Optional argument for filtering by marketcap
+    filtering_group.add_argument(
+        "--top",
+        type=int,
+        help="Limit to the top n symbols by marketcap."
+    )
+    
+    filtering_group.add_argument(
+        "--top-include-stable",
+        action="store_true",
+        help="Include stablecoins in the top list."
+    )
 
 
-def apply_filtering_flags(opts) -> list[Kline]:
+def apply_filtering_flags(args) -> list[Kline]:
     def meta_filter(meta: KlineMeta) -> bool:
-        if opts.volume is not None:
-            return opts.volume <= meta.avg_volume
-        if opts.price is not None:
-            return opts.price < meta.last_price
-        if opts.bar is not None:
-            return opts.bar < meta.no_of_bars
+        if args.volume is not None:
+            return args.volume <= meta.avg_volume
+        if args.price is not None:
+            return args.price < meta.last_price
+        if args.bar is not None:
+            return args.bar < meta.no_of_bars
         return False
 
+    top = []
+    if args.top:
+        top = Kline.top_by_marketcap(args.top, quote=args.quote, exclude_stable=not args.top_include_stable)
+    symbols = []
+    if args.symbol:
+        symbols = args.symbol
+
+    symbols = Kline.cached_symbols(quote=args.quote, filter_symbols=symbols + top)
+
     klines = list(
-        Kline.load(interval=opts.interval, quote=opts.quote, meta_filter=meta_filter)
+        Kline.load(filter_symbols=symbols, interval=args.interval, quote=args.quote, meta_filter=meta_filter)
     )
 
     for kline in klines:
-        kline.limit_by_loockback(lookback=opts.lookback, offset=opts.offset)
+        kline.limit_by_loockback(lookback=args.lookback, offset=args.offset)
 
     return klines

@@ -20,7 +20,6 @@ from binance.websocket.spot.websocket_stream import (
 from pathlib import Path
 from datetime import timedelta, datetime, date
 from bisect import bisect_left
-from filecache import filecache
 from multiprocessing.pool import ThreadPool
 import tqdm
 
@@ -30,7 +29,7 @@ from upbot.meta import KlineMeta
 from upbot.cache import BinanceMarketDataKlineBuilder
 from upbot.util import user_cache_dir, interval_to_str
 from upbot.plot import Plotter
-from upbot.util import coingecko_markets
+from upbot.util import coingecko_markets, filecache
 
 
 class Kline:
@@ -63,8 +62,9 @@ class Kline:
         return Kline.cache_dir().joinpath(f"{symbol.upper()}.parquet")
 
     @staticmethod
-    def cached_symbols(quote: str = None) -> list[str]:
+    def cached_symbols(quote: str = None, filter_symbols: list[str] = None) -> list[str]:
         result = []
+
 
         for kline_cache_path in glob.glob(str(Kline.cache_file("*"))):
             _, tail = os.path.split(kline_cache_path)
@@ -74,6 +74,17 @@ class Kline:
         if quote:
             quote = quote.upper()
             result = list(filter(lambda symbol: symbol.endswith(quote), result))
+
+        if filter_symbols:
+            filter_symbols = list(map(str.upper, filter_symbols))
+            result = list(
+                filter(
+                    lambda symbol: symbol in filter_symbols
+                    or (symbol.removesuffix(quote) in filter_symbols),
+                    result,
+                )
+            )
+
 
         return result
 
@@ -92,9 +103,10 @@ class Kline:
             if exclude_stable and symbol in stable_coin:
                 continue
 
-            market = f"{symbol}USDT"
-            if market not in quote_markets:
-                continue
+            if quote:
+                market = f"{symbol}{quote}".upper()
+                if market not in quote_markets:
+                    continue
 
             result.append(market)
 
@@ -110,10 +122,9 @@ class Kline:
 
     @staticmethod
     def load(
-        symbols: list[str] = None, interval="5m", quote=None, meta_filter=None, kline_filter=None
+        filter_symbols: list[str] = None, interval="5m", quote=None, meta_filter=None, kline_filter=None
     ) -> Iterator["Kline"]:
-        if symbols is None:
-            symbols = Kline.cached_symbols(quote=quote)
+        symbols = Kline.cached_symbols(quote=quote, filter_symbols=filter_symbols)
 
         with ThreadPoolExecutor() as executor:
             future_to_symbol = {
@@ -134,21 +145,11 @@ class Kline:
                     print("%r generated an exception: %s" % (symbol, exc))
 
     @staticmethod
-    def update_batch(quote=None, no_progress=False, symbols=None):
+    def update_batch(quote=None, no_progress=False, filter_symbols=None):
         if quote:
             quote = quote.upper()
 
-        trading_symbols = binance_all_trading_symbols(quote=quote)
-
-        if symbols:
-            symbols = list(map(str.upper, symbols))
-            trading_symbols = list(
-                filter(
-                    lambda symbol: symbol in symbols
-                    or (symbol.removesuffix(quote) in symbols),
-                    trading_symbols,
-                )
-            )
+        trading_symbols = binance_all_trading_symbols(quote=quote, filter_symbols=filter_symbols)
 
         def update(symbol: str):
             kline = Kline(symbol)
@@ -578,7 +579,7 @@ def _load_kline_worker(symbol, interval, meta_filter, kline_filter):
 
 
 @filecache(24 * 60 * 60)
-def binance_all_trading_symbols(quote=None):
+def binance_all_trading_symbols(quote=None, filter_symbols=None):
     spot = Spot()
     info = spot.exchange_info()
 
@@ -589,5 +590,18 @@ def binance_all_trading_symbols(quote=None):
             filter(lambda symbol: symbol["quoteAsset"] == str(quote).upper(), symbols)
         )
 
-    return [symbol["symbol"] for symbol in symbols]
+    symbols = [symbol["symbol"] for symbol in symbols]
+
+    if filter_symbols:
+        filter_symbols = list(map(str.upper, filter_symbols))
+        symbols = list(
+            filter(
+                lambda symbol: symbol in filter_symbols
+                or (symbol.removesuffix(quote) in filter_symbols),
+                symbols,
+            )
+        )
+
+
+    return symbols
 

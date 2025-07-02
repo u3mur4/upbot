@@ -44,7 +44,7 @@ def main():
     symbols = []
     if args.symbol:
         symbols = args.symbol
-    Kline.update_batch(quote=args.quote, no_progress=args.no_progress, symbols=symbols + top)
+    Kline.update_batch(quote=args.quote, no_progress=args.no_progress, filter_symbols=symbols + top)
 
 if __name__ == "__main__":
     main()
