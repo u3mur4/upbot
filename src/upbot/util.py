@@ -4,6 +4,7 @@ import os
 import pickle
 import time
 import tempfile
+import requests
 
 from binance.spot import Spot
 from datetime import datetime, timedelta
@@ -75,3 +76,8 @@ def user_cache_dir(appname=None):
     cache_home = os.environ.get('XDG_CACHE_HOME', os.path.expanduser('~/.cache'))
 
     return os.path.join(cache_home, appname) if appname else cache_home
+
+@filecache(24 * 60 * 60)
+def coingecko_markets():
+    params = {"vs_currency": "usd", "order": "market_cap_desc", "per_page": "100", "page": "1", "sparkline": "false"}
+    return requests.get("https://api.coingecko.com/api/v3/coins/markets", params=params).json()
