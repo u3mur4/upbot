@@ -134,7 +134,7 @@ class Kline:
                     print("%r generated an exception: %s" % (symbol, exc))
 
     @staticmethod
-    def update(quote=None, no_progress=False, symbols=None):
+    def update_batch(quote=None, no_progress=False, symbols=None):
         if quote:
             quote = quote.upper()
 
