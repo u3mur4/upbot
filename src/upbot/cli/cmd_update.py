@@ -1,5 +1,5 @@
 import argparse
-from upbot.kline import update_klines
+from upbot.kline import Kline
 
 def cli_parser():
     parser = argparse.ArgumentParser(description="Update kline data.")
@@ -26,7 +26,7 @@ def cli_parser():
 
 def main():
     args = cli_parser().parse_args()
-    update_klines(quote=args.quote, no_progress=args.no_progress, symbols=args.symbol)
+    Kline.update(quote=args.quote, no_progress=args.no_progress, symbols=args.symbol)
 
 if __name__ == "__main__":
     main()

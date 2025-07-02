@@ -106,6 +106,33 @@ class Kline:
                 except Exception as exc:
                     print("%r generated an exception: %s" % (symbol, exc))
 
+    @staticmethod
+    def update(quote=None, no_progress=False, symbols=None):
+        if quote:
+            quote = quote.upper()
+
+        trading_symbols = binance_all_trading_symbols(quote=quote)
+
+        if symbols:
+            symbols = list(map(str.upper, symbols))
+            trading_symbols = list(
+                filter(
+                    lambda symbol: symbol in symbols
+                    or (symbol.removesuffix(quote) in symbols),
+                    trading_symbols,
+                )
+            )
+
+        def update(symbol: str):
+            kline = Kline(symbol)
+            return kline.symbol, kline.update()
+
+        results = ThreadPool(2).imap(update, trading_symbols)
+
+        pbar = tqdm.tqdm(results, disable=no_progress, total=len(trading_symbols))
+        for return_value in pbar:
+            pass
+
     @property
     def open_times(self) -> pd.DatetimeIndex:
         return self.df.index
@@ -219,7 +246,7 @@ class Kline:
         start_time -= self.interval * 2
 
         try:
-            open_time, open, high, low, close, volume, weights = historical_klines(
+            open_time, open, high, low, close, volume, weights = _binanace_historical_klines(
                 self.symbol, self.interval_str, start_time, spot
             )
             self.extend(open_time, open, high, low, close, volume)
@@ -468,7 +495,7 @@ class LiveKline(Kline):
             self.on_new_bar(self)
 
 
-def historical_klines(
+def _binanace_historical_klines(
     symbol: str, interval: str, start_time: datetime, spot: Spot = None
 ) -> tuple[list, list, list, list, list, list, tuple[int, int]]:
     spot = spot or Spot(show_limit_usage=True)
@@ -537,29 +564,3 @@ def binance_all_trading_symbols(quote=None):
 
     return [symbol["symbol"] for symbol in symbols]
 
-
-def update_klines(quote=None, no_progress=False, symbols=None):
-    if quote:
-        quote = quote.upper()
-
-    trading_symbols = binance_all_trading_symbols(quote=quote)
-
-    if symbols:
-        symbols = list(map(str.upper, symbols))
-        trading_symbols = list(
-            filter(
-                lambda symbol: symbol in symbols
-                or (symbol.removesuffix(quote) in symbols),
-                trading_symbols,
-            )
-        )
-
-    def update(symbol: str):
-        kline = Kline(symbol)
-        return kline.symbol, kline.update()
-
-    results = ThreadPool(2).imap(update, trading_symbols)
-
-    pbar = tqdm.tqdm(results, disable=no_progress, total=len(trading_symbols))
-    for return_value in pbar:
-        pass
