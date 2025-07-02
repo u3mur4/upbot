@@ -2,6 +2,7 @@ import argparse
 from upbot.cli.filtering_flags import add_filtering_flags, apply_filtering_flags
 from upbot.analysis.drawdown import Drawdown
 from upbot.analysis.coorelation import Coorelation
+from upbot.analysis.performance import Performance
 
 
 def cli_parser():
@@ -9,7 +10,7 @@ def cli_parser():
         description="Identify outperformer markets based on specified criteria."
     )
 
-    choices = ["drawdown", "coorelation", "price", "volume", "growth"]
+    choices = ["drawdown", "coorelation", "performance", "price", "volume", "growth"]
     parser.add_argument(
         "--metric",
         choices=choices,
@@ -42,6 +43,8 @@ def main():
         analyzer = Drawdown(klines)
     elif args.metric == "coorelation":
         analyzer = Coorelation(klines)
+    elif args.metric == "performance":
+        analyzer = Performance(klines)
     else:
         raise ValueError(f"Invalid metric: {args.metric}")
 
