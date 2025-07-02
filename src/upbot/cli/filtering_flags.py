@@ -78,8 +78,46 @@ def add_filtering_flags(
         help="Include stablecoins in the top list."
     )
 
+    filtering_group.add_argument(
+        '--short-term',
+        action='store_true',
+        help='Use short-term settings (lookback: 1M, interval: 1h)'
+    )
+    
+    filtering_group.add_argument(
+        '--medium-term',
+        action='store_true',
+        help='Use meium-term settings (lookback: 3M, interval: 4h)'
+    )
+    
+    filtering_group.add_argument(
+        '--long-term',
+        action='store_true',
+        help='Use long-term settings (lookback: 1y, interval: 1d)'
+    )
+    
+    filtering_group.add_argument(
+        '--macro-term',
+        action='store_true',
+        help='Use long-term settings (lookback: 3y, interval: 1MS)'
+    )
+
 
 def apply_filtering_flags(args) -> list[Kline]:
+    # Override lookback and interval if *-term is set
+    if args.short_term:
+        args.lookback = '1M'  # Override lookback to 1 Month
+        args.interval = '1h'   # Override interval to 1 Hour
+    elif args.medium_term:
+        args.lookback = '3M'  # Override lookback to 3 Months
+        args.interval = '4h'   # Override interval to 4 Hours
+    elif args.long_term:
+        args.lookback = '1y'  # Override lookback to 1 Year
+        args.interval = '1d'   # Override interval to 1 Day
+    elif args.macro_term:
+        args.lookback = '3y'  # Override lookback to 3 Year
+        args.interval = '1MS'   # Override interval to 1 Month
+
     def meta_filter(meta: KlineMeta) -> bool:
         if args.volume is not None:
             return args.volume <= meta.avg_volume
