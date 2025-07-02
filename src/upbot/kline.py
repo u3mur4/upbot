@@ -30,6 +30,7 @@ from upbot.meta import KlineMeta
 from upbot.cache import BinanceMarketDataKlineBuilder
 from upbot.util import user_cache_dir, interval_to_str
 from upbot.plot import Plotter
+from upbot.util import coingecko_markets
 
 
 class Kline:
@@ -73,6 +74,32 @@ class Kline:
         if quote:
             quote = quote.upper()
             result = list(filter(lambda symbol: symbol.endswith(quote), result))
+
+        return result
+
+    @staticmethod
+    def top_by_marketcap(n: int, quote=None, exclude=None, exclude_stable=True) -> list[str]:
+        stable_coin = ["USDT", "USDC", "BUSD", "DAI", "TUSD", "USDP", "USDD", "GUSD", "FEI", "USTC"]
+        result = []
+
+        if quote:
+            quote_markets = binance_all_trading_symbols(quote=quote)
+
+        for market in coingecko_markets():
+            symbol = market["symbol"].upper()
+            if exclude and symbol in exclude:
+                continue
+            if exclude_stable and symbol in stable_coin:
+                continue
+
+            market = f"{symbol}USDT"
+            if market not in quote_markets:
+                continue
+
+            result.append(market)
+
+            if len(result) == n:
+                break
 
         return result
 
