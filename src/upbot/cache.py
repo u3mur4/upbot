@@ -96,12 +96,11 @@ class _BinanceHistoricalDataDownloader:
             if not urls:
                 break
 
+        # could not download some files
         if urls:
-            if len(urls) == 1 and self.urls[-1] == urls[0]:
-                # if we cannot download the last url we skip it because it may be not updated yet
-                self.urls.pop()
-            else:
-                raise ValueError("cannot download some files:\n" + "\n".join(urls))
+            first_index = self.urls.index(urls[0])
+            # return only the files that were downloaded
+            return list(map(self.url_to_save_path, self.urls[:first_index]))
 
         return list(map(self.url_to_save_path, self.urls))
 
