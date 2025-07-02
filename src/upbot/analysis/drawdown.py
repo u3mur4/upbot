@@ -1,5 +1,4 @@
 from functools import cache
-import scipy.signal
 import pandas as pd
 import numpy as np
 from rich.console import Console
@@ -7,6 +6,7 @@ from rich.table import Table
 from rich import box
 
 from upbot.kline import Kline
+from upbot.plot import Plotter
 
 
 class Drawdown:
@@ -19,21 +19,11 @@ class Drawdown:
         for kline in self.klines:
             x = kline.highs.to_numpy()
 
-            indexes = scipy.signal.argrelextrema(x, comparator=np.greater, order=12)[0]
-            peak_index = indexes[-1]
-            for index in reversed(indexes[:-1]):
-                if x[index] >= x[peak_index]:
-                    peak_index = index
-                else:
-                    break
+            peak_index = np.argmax(x)
 
             peak = x[peak_index]
             current = x[-1]
-
-            if current >= peak:
-                drawdown_pct = (1 - (peak / current)) * 100
-            else:
-                drawdown_pct = (1 - (current / peak)) * -100
+            drawdown_pct = -((peak - current) / peak) * 100
 
             rows.append(
                 {
@@ -50,16 +40,33 @@ class Drawdown:
         return df
 
     def plot(self):
-        pass
+        plotter = Plotter(title="Drawdowns")
+
+        def find_kline(symbol):
+            for kline in self.klines:
+                if kline.symbol == symbol:
+                    return kline
+
+        for id, row in self.df().iterrows():
+            kline = find_kline(row["symbol"])
+            data = kline.df.close.pct_change().cumsum() * 100
+            line = plotter.line(data, legend=kline.symbol)
+            plotter.label(
+                data.iloc[[row["peak_index"]]],
+                labels=pd.Series(len(data) * ["Peak"], index=data.index),
+                color=line.opts['pen'].color(),
+            )
+
+        plotter.show()
 
     def show_table(self):
         table = Table(show_header=True, box=box.SIMPLE, header_style="bold magenta")
         table.title = "Drawdowns"
-        table.add_column("ID", style="dim")
-        table.add_column("Symbol", style="dim")
-        table.add_column("Peak", style="dim")
-        table.add_column("Current", style="dim")
-        table.add_column("Drawdown", style="dim")
+        table.add_column("ID")
+        table.add_column("Symbol")
+        table.add_column("Peak")
+        table.add_column("Current")
+        table.add_column("Drawdown")
 
         for id, row in self.df().iterrows():
             table.add_row(
