@@ -155,7 +155,11 @@ class BinanceMarketDataKlineBuilder:
 
         df = pd.read_csv(file_path, header=None, usecols=[0, 1, 2, 3, 4, 5])
         df.rename(columns={0: "date", 1: "open", 2: "high", 3: "low", 4: "close", 5: "volume"}, inplace=True)
-        df["date"] = pd.to_datetime(df["date"], unit="ms")
+        # Note: The timestamp for SPOT Data from January 1st 2025 onwards will be in microseconds.
+        if df["date"].min() > 1_000_000_000_000:
+            df["date"] = pd.to_datetime(df["date"], unit="us")
+        else:
+            df["date"] = pd.to_datetime(df["date"], unit="ms")
         df.set_index("date", inplace=True)
         df = df.resample(interval).aggregate(
             {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
