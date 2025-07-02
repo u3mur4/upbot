@@ -236,7 +236,8 @@ class Kline:
 
         # write to tmp path and move it to location to make sure the file doesn't get corrupted if abnormaly exiting
         tmpPath = NamedTemporaryFile(delete=False)
-        self.df.to_parquet(tmpPath)
+        tmpPath.close()
+        self.df.to_parquet(tmpPath.name)
         shutil.move(tmpPath.name, path or Kline.cache_file(self.symbol))
 
         # dump meta data
