@@ -1,5 +1,6 @@
 import argparse
 from upbot.cli.filtering_flags import add_filtering_flags, apply_filtering_flags
+from upbot.analysis.drawdown import Drawdown
 
 
 def cli_parser():
@@ -9,7 +10,7 @@ def cli_parser():
 
     parser.add_argument(
         "--metric",
-        choices=["price", "volume", "growth"],
+        choices=["drawdown", "price", "volume", "growth"],
         default="growth",
         help="Specify the metric to identify outperformers (e.g., 'price', 'volume', or 'growth'). Default is 'growth'.",
     )
@@ -35,6 +36,15 @@ def main():
     args = cli_parser().parse_args()
     klines = apply_filtering_flags(args)
 
+    if args.metric == "drawdown":
+        analyzer = Drawdown(klines)
+    else:
+        raise ValueError(f"Invalid metric: {args.metric}")
+
+    analyzer.show_table()
+
+    if args.plot:
+        analyzer.plot()
 
 if __name__ == "__main__":
     main()

@@ -61,7 +61,6 @@ def add_filtering_flags(
 
 def apply_filtering_flags(opts) -> list[Kline]:
     def meta_filter(meta: KlineMeta) -> bool:
-        print(meta.symbol, meta.last_price, meta.avg_volume, meta.no_of_bars)
         if opts.volume is not None:
             return opts.volume <= meta.avg_volume
         if opts.price is not None:
