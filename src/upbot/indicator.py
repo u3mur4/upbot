@@ -44,24 +44,17 @@ def wavetrend(high: pd.Series, low: pd.Series, close: pd.Series) -> tuple[pd.Ser
     wt2 = sma(wt1, 4)
     return wt1, wt2
 
-def pivotlow(x: pd.Series, time_period=14) -> pd.Series:
-    result = []
-    for index, low in enumerate(x):
-        if index < time_period:
-            result.append(False)
-        else:
-            result.append(min(x[index - time_period: index + 1]) == low)
-    return pd.Series(result, index=x.index)
-    
-def pivothigh(x: pd.Series, time_period=14) -> pd.Series:
-    result = []
-    for index, high in enumerate(x):
-        if index < time_period:
-            result.append(False)
-        else:
-            result.append(max(x[index - time_period: index + 1]) == high)
+def pivotlow(low, period=14):
+    rolling_min = low.rolling(window=period+1, min_periods=1).min()
+    pivot_low = low == rolling_min
+    pivot_low[:period] = False  # Ensure early indices match original function
+    return pivot_low
 
-    return pd.Series(result, index=x.index)
+def pivothigh(high, period=14):
+    rolling_max = high.rolling(window=period+1, min_periods=1).max()
+    pivot_high = high == rolling_max
+    pivot_high[:period] = False  # Ensure early indices match original function
+    return pivot_high
 
 def mysignal(high: pd.Series, low: pd.Series, close: pd.Series):
     wt1, wt2 = wavetrend(high, low, close)
@@ -73,9 +66,9 @@ def mysignal(high: pd.Series, low: pd.Series, close: pd.Series):
     avg_kd = avg(k, d)
 
     buy_line_mask = (avg_wt <= -50) & (avg_kd <= 20)
-    buy_label_mask = buy_line_mask & plow
+    buy_label_mask = buy_line_mask & ~plow
 
     sell_line_mask = (avg_wt >= 50) & (avg_kd >= 75)
-    sell_label_mask = sell_line_mask & phigh
+    sell_label_mask = sell_line_mask & ~phigh
 
     return buy_line_mask, buy_label_mask, sell_line_mask, sell_label_mask
