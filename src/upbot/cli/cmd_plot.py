@@ -3,6 +3,7 @@ from upbot.plot import Plotter
 import upbot.indicator as indicator
 import argparse
 import datetime
+import pandas as pd
 
 
 def cli_parser():
@@ -133,6 +134,33 @@ def plot(
             plotter.buy_label(kline.df[buy_label]["low"])
             plotter.sell_line(kline.df[sell_line]["high"])
             plotter.sell_label(kline.df[sell_label]["high"])
+
+            # Plot buy/sell signals on higher time frames
+            intervals = [datetime.timedelta(minutes=5), datetime.timedelta(minutes=15), datetime.timedelta(minutes=30), datetime.timedelta(hours=1), datetime.timedelta(hours=4), datetime.timedelta(days=1)]
+            kline_interval_index = intervals.index(kline.interval)
+            rbuy_line, rsell_line = buy_line.astype(int), sell_line.astype(int)
+            for interval in intervals[kline_interval_index+1:]:
+                okline = Kline(symbol, interval)
+                obuy_line, _, osell_line, _ = indicator.mysignal(
+                    okline.df.high, okline.df.low, okline.df.close
+                )
+
+                def combine_time_frames(a: pd.Series, b: pd.Series) -> pd.Series:
+                    freq_a = a.index.to_series().diff().dropna().mode().iloc[0]
+                    freq_b = b.index.to_series().diff().dropna().mode().iloc[0]
+                    if freq_a > freq_b:
+                        a, b = b, a
+                    b_aligned = b.reindex(a.index, method='ffill').fillna(0).astype(int)  # Forward-fill and convert to int
+                    return a + b_aligned  # Increment counter for overlapping true values
+
+                rbuy_line = combine_time_frames(rbuy_line, obuy_line.astype(int))
+                rsell_line = combine_time_frames(rsell_line, osell_line.astype(int))
+
+            plotter.line(kline.df[rbuy_line  >= 3]["low"] * 0.99, color='blue', width=3)
+            plotter.line(kline.df[rsell_line >= 3]["high"] * 1.01, color='blue', width=3)
+            # plotter.line(kline.df[rsell_line]["high"] * 1.01, color='blue', width=3)
+
+
         else:
             raise ValueError(f"Unknown signal: {name}")
 
