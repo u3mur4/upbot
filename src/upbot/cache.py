@@ -11,6 +11,8 @@ from datetime import date, timedelta
 from multiprocessing.pool import ThreadPool
 
 from upbot.util import first_kline_date
+import zipfile
+
 
 class _BinanceHistoricalDataDownloader:
     def __init__(self, symbol: str, urls: list[str], cache_dir: str, checksum: bool = False) -> None:
@@ -205,9 +207,13 @@ class BinanceMarketDataAggTradeBuilder:
         file_names = []
         current = date(year=2017, month=9, day=1)
         now = date.today()
+
+        first_valid_found = False
         while current < now and (current.year != now.year or current.month != now.month):
             file_name = f"{self.symbol}-aggTrades-{current.year}-{current.month:02d}.zip"
-            file_names.append(file_name)
+            if first_valid_found or self._url_is_valid(self.get_monthly_file_url(file_name)):
+                file_names.append(file_name)
+                first_valid_found = True
             current = date(current.year + int(current.month / 12), ((current.month % 12) + 1), 1)
 
         return file_names
@@ -227,54 +233,77 @@ class BinanceMarketDataAggTradeBuilder:
 
         return file_names
 
+    def _url_is_valid(self, url: str) -> bool:
+        r = requests.head(url)
+        return r.status_code == 200
+
+    def get_monthly_file_url(self, file_name: str) -> str:
+        return f"https://data.binance.vision/data/spot/monthly/aggTrades/{self.symbol}/{file_name}"
+
+    def get_daily_file_url(self, file_name: str) -> str:
+        return f"https://data.binance.vision/data/spot/daily/aggTrades/{self.symbol}/{file_name}"
+
     @property
     def urls(self) -> list[str]:
         url_paths = []
         for file_name in self.monthly_files:
-            url = f"https://data.binance.vision/data/spot/monthly/aggTrades/{self.symbol}/{file_name}"
-            url_paths.append(url)
+            url_paths.append(self.get_monthly_file_url(file_name))
         for file_name in self.daily_files:
-            url = f"https://data.binance.vision/data/spot/daily/aggTrades/{self.symbol}/{file_name}"
-            url_paths.append(url)
+            url_paths.append(self.get_daily_file_url(file_name))
         return url_paths
 
-    def _load_df(self, path: str) -> pd.DataFrame:
-        return pd.read_csv(path, header=None, usecols=[1, 2, 5, 6])
+    def _load_df(self, path: str, interval: str = None) -> pd.DataFrame:
+        with zipfile.ZipFile(path, 'r') as z:
+            # Assuming the first file in the zip is the one to read
+            file_name = z.namelist()[0]
+            with z.open(file_name) as f:
+                df = pd.read_csv(f, header=None, usecols=[1, 2, 5, 6])
+                # https://github.com/binance/binance-public-data
+                df.rename(
+                    columns={
+                        0: "agg_trade_id",
+                        1: "price",
+                        2: "quantity",
+                        3: "first_id",
+                        4: "last_id",
+                        5: "timestamp",
+                        6: "maker",
+                        7: "best_price_match",
+                    },
+                    inplace=True,
+                )
+                # df["cum_vol"] = cumcustom(df["quantity"].to_numpy(), df["maker"].to_numpy())
+                # df["cum_vol_btc"] = cumcustom(df["quantity"].to_numpy() * df["price"].to_numpy(), df["maker"].to_numpy())
+                # Note: The timestamp for SPOT Data from January 1st 2025 onwards will be in microseconds.
+                if df["timestamp"].astype(str).str.len().value_counts().idxmax() == 16:
+                    df["timestamp"] = pd.to_datetime(df["timestamp"], unit="us")
+                else:
+                    df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms")
+                # df.set_index("timestamp", inplace=True)
+
+                if interval is not None:
+                    df = df.resample(interval).apply(
+                        {"price": "mean", "quantity": "sum", "cum_vol": "last", "cum_vol_btc": "last"}
+                    )
+                return df
 
     def _load_all_files(self, files: list[str], interval: str):
         results = ThreadPool().imap(self._load_df, files)
         return pd.concat(results, ignore_index=True, sort=False)
 
-    def run(self, interval="1min"):
+    def get_files(self):
         downloader = _BinanceHistoricalDataDownloader(
             self.symbol,
             self.urls,
             BinanceMarketDataAggTradeBuilder.BINANCE_MARKET_DATA_CACHE_DIR,
             checksum=self.checksum,
         )
-        files = downloader.run()
-        df = self._load_all_files(files, interval)
+        return downloader.run()
 
-        # https://github.com/binance/binance-public-data
-        df.rename(
-            columns={
-                0: "agg_trade_id",
-                1: "price",
-                2: "quantity",
-                3: "first_id",
-                4: "last_id",
-                5: "timestamp",
-                6: "maker",
-                7: "best_price_match",
-            },
-            inplace=True,
-        )
-        df["cum_vol"] = cumcustom(df["quantity"].to_numpy(), df["maker"].to_numpy())
-        df["cum_vol_btc"] = cumcustom(df["quantity"].to_numpy() * df["price"].to_numpy(), df["maker"].to_numpy())
-        df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms")
-        df.set_index("timestamp", inplace=True)
-        df = df.resample(interval).apply(
-            {"price": "mean", "quantity": "sum", "cum_vol": "last", "cum_vol_btc": "last"}
-        )
+    def run_yields(self, interval="1min"):
+        for file in self.get_files():
+            yield (file, self._load_df(file, interval=interval))
+
+    def run(self, interval="1min"):
+        df = self._load_all_files(self.get_files(), interval)
         return df
-
