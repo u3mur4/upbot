@@ -58,19 +58,11 @@ exclude = [
     "examples*",
     "tools*",
     "docs*",
-    "tests*",
     "notebooks*",
 ]
 
 [tool.setuptools.package-data]
 upbot = ["py.typed"]
-
-
-[tool.pytest.ini_options]
-addopts = "--cov=upbot"
-testpaths = [
-    "tests",
-]
 
 [tool.ruff]
 line-length = 160
