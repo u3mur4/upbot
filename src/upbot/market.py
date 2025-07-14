@@ -17,10 +17,12 @@ def trading_symbols(quote_asset=None):
 
     return [symbol["symbol"] for symbol in symbols]
 
+
 @filecache()
 def _coingecko_markets():
     params = {"vs_currency": "usd", "order": "market_cap_desc", "per_page": "100", "page": "1", "sparkline": "false"}
     return requests.get("https://api.coingecko.com/api/v3/coins/markets", params=params).json()
+
 
 @filecache()
 def _coingecko_stablecoins():

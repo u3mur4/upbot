@@ -66,7 +66,7 @@ class Bar:
 
     def valid(self) -> bool:
         return self.index >= 0 and self.index < len(self.df)
-    
+
     def __iter__(self) -> Bar:
         self._iter = 0
         return self
@@ -91,4 +91,3 @@ class Bar:
 
     def __str__(self) -> str:
         return f"I: {self.index:<6}, T: {self.open_time.isoformat()}, O: {self.open:<9f}, H: {self.high:<9f}, L: {self.low:<9f}, C: {self.close:<9f}, V: {self.volume:f}"
-

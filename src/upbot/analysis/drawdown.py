@@ -54,7 +54,7 @@ class Drawdown:
             plotter.label(
                 data.iloc[[row["peak_index"]]],
                 labels=pd.Series(len(data) * ["Peak"], index=data.index),
-                color=line.opts['pen'].color(),
+                color=line.opts["pen"].color(),
             )
 
         plotter.show()

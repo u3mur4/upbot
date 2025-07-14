@@ -52,6 +52,7 @@ class Order:
         else:
             return (-self.amount * (self.price - exit_price)) - self.fee
 
+
 class Position:
     def __init__(self) -> None:
         self.orders: list[Order] = []
@@ -99,7 +100,7 @@ class Position:
 
     def order(self, order: Order) -> None:
         self.orders.append(order)
-    
+
     def print(self):
         print("price", f"{self.price:0.08f}")
         print("amount", self.amount)
@@ -144,7 +145,7 @@ class PositionTable:
 
         pnl_base_txt = ""
         if self.btc_price:
-            pnl_base_txt = f"{pnl/asset_price:<+6.02f}{self._base_symbol()}"
+            pnl_base_txt = f"{pnl / asset_price:<+6.02f}{self._base_symbol()}"
 
         pnl_percent = pnl / abs(order.total) * 100
         pnl_percent_txt = f"{pnl_percent:+6.2f}%"
@@ -172,7 +173,7 @@ class PositionTable:
         return price_str
 
     def _format_index(self, index) -> str:
-        return f"{index+1:2d}"
+        return f"{index + 1:2d}"
 
     def _get_table(self):
         table = Table(show_header=True, header_style="bold magenta", box=box.HORIZONTALS)
@@ -198,7 +199,7 @@ class PositionTable:
         total_str = self._format_price(abs(order.total))
         fee_str = self._format_price(order.fee)
         pnl_color = "red" if order.pnl(self.asset_price) < 0 else "green"
-        pnl_str = Text.assemble((' '.join(self._format_pnl(order)), pnl_color))
+        pnl_str = Text.assemble((" ".join(self._format_pnl(order)), pnl_color))
 
         return index_str, side_str, date_str, price_str, break_str, amount_str, total_str, fee_str, pnl_str
 
@@ -216,6 +217,7 @@ class PositionTable:
         console = Console()
         console.print(table, end="\n\n")
 
+
 class PNLCalculator:
     _klines_cache = {}
 
@@ -228,7 +230,6 @@ class PNLCalculator:
         self.btc.update(cache_valid=timedelta(hours=4))
         self.original_price = None
         self._save_position()
-
 
     @classmethod
     def _get_kline(cls, symbol, *args, **kwargs) -> LiveKline:
@@ -313,6 +314,7 @@ class PNLCalculator:
         with open(PNLCalculator.cache_file(self.symbol, self.id), "w") as f:
             json.dump(orders, f, indent=4)
 
+
 class App(cmd2.Cmd):
     def __init__(self, symbol: str) -> None:
         history = PNLCalculator.save_path().joinpath(f"{symbol.lower()}_cmd_history.txt").as_posix()
@@ -389,11 +391,9 @@ class App(cmd2.Cmd):
 
     def do_new(self, args):
         if len(self.calculator.position.orders) >= 2:
-            self.calculator = PNLCalculator(
-                self.calculator.symbol, id=PNLCalculator.last_id(self.calculator.symbol) + 1
-            )
+            self.calculator = PNLCalculator(self.calculator.symbol, id=PNLCalculator.last_id(self.calculator.symbol) + 1)
             self.clear_and_show()
-    
+
     def do_plot(self, args):
         position = self.calculator.position
         if not position.orders:
@@ -409,46 +409,47 @@ class App(cmd2.Cmd):
         plotter.candlestick_ochl(kline.df)
 
         order_df = pd.DataFrame([vars(order) for order in position.orders])
-        order_df['date'] = order_df['date'].apply(lambda date: kline[date].open_time - timedelta(hours=2))
-        order_df.set_index('date', inplace=True)
+        order_df["date"] = order_df["date"].apply(lambda date: kline[date].open_time - timedelta(hours=2))
+        order_df.set_index("date", inplace=True)
 
-        buy_df = order_df[order_df['amount'] > 0]
-        plotter.buy_marker(buy_df['price'])
-        
-        sell_df = order_df[order_df['amount'] < 0]
-        plotter.sell_marker(sell_df['price'])
+        buy_df = order_df[order_df["amount"] > 0]
+        plotter.buy_marker(buy_df["price"])
+
+        sell_df = order_df[order_df["amount"] < 0]
+        plotter.sell_marker(sell_df["price"])
 
         df = kline.df.copy()
-        df.set_index('date', inplace=True)
+        df.set_index("date", inplace=True)
 
-        df['ema'] = indicator.ema(df.close)
-        plotter.line(df['ema'], color='blue', width=2)
+        df["ema"] = indicator.ema(df.close)
+        plotter.line(df["ema"], color="blue", width=2)
 
         buy_line, buy_label, sell_line, sell_label = indicator.mysignal(df.high, df.low, df.close)
-        plotter.buy_line(df[buy_line]['low'])
-        plotter.buy_label(df[buy_label]['low'])
+        plotter.buy_line(df[buy_line]["low"])
+        plotter.buy_label(df[buy_label]["low"])
 
-        plotter.sell_line(df[sell_line]['high'])
-        plotter.sell_label(df[sell_label]['high'])
-        
+        plotter.sell_line(df[sell_line]["high"])
+        plotter.sell_label(df[sell_label]["high"])
+
         wt1, wt2 = indicator.wavetrend(df.high, df.low, df.close)
         plotter.set_ax(1)
-        plotter.line(wt1, color='green', width=2)
-        plotter.line(wt2, color='red', width=2)
-        
+        plotter.line(wt1, color="green", width=2)
+        plotter.line(wt2, color="red", width=2)
+
         # k, d = indicator.stochrsi(df.close)
         # plotter.line(k, color='blue', width=2)
         # plotter.line(d, color='red', width=2)
-        
 
         plotter.show()
+
 
 def calculator_main(symbol: str):
     app = App(symbol)
     app.cmdloop()
     return
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     # kline = LiveKline("LINKBTC")
     # kline.on_update = lambda kline: print(kline[-1].close)
     calculator_main("LINKUSDT")

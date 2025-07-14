@@ -80,9 +80,7 @@ class Insight:
     def _calculate_rsi(self, prices, window=14):
         delta = prices.diff()  # Calculate the change in price
         gain = (delta.where(delta > 0, 0)).rolling(window=window).mean()  # Average gain
-        loss = (
-            (-delta.where(delta < 0, 0)).rolling(window=window).mean()
-        )  # Average loss
+        loss = (-delta.where(delta < 0, 0)).rolling(window=window).mean()  # Average loss
 
         rs = gain / loss  # Relative Strength
         rsi = 100 - (100 / (1 + rs))  # RSI formula
@@ -94,7 +92,6 @@ class Insight:
         macd = short_ema - long_ema  # MACD line
         signal_line = self._calculate_ema(macd, span=9)  # Signal line
         return macd, signal_line
-
 
     def _calculate_sharpe_ratio_and_beta(self, closes: pd.Series, market_returns: pd.Series):
         returns = closes.pct_change().dropna()  # Asset returns, drop NaN
@@ -200,8 +197,8 @@ class Insight:
             data |= self._aggregate_zscores_series("daily_range", kline.highs - kline.lows)
 
             sharpe_ratio, beta = self._calculate_sharpe_ratio_and_beta(kline.closes, market_returns)
-            data['sharpe_ratio'] = sharpe_ratio
-            data['beta'] = beta
+            data["sharpe_ratio"] = sharpe_ratio
+            data["beta"] = beta
 
             insight_data.append(data)
 

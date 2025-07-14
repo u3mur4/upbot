@@ -3,9 +3,7 @@ import argparse
 from upbot.kline import Kline, KlineMeta
 
 
-def add_filtering_flags(
-    parser: argparse.ArgumentParser, interval=None, lookback=None, offset=None
-):
+def add_filtering_flags(parser: argparse.ArgumentParser, interval=None, lookback=None, offset=None):
     # Create a group for filtering-related arguments
     filtering_group = parser.add_argument_group("Filtering Options")
 
@@ -57,66 +55,38 @@ def add_filtering_flags(
         type=int,
         help="Filter data points based on minimum number of bars. Provide an integer value.",
     )
-    
-    # Optional argument for filtering by symbols
-    filtering_group.add_argument(
-        "--symbol",
-        nargs="+",
-        help="Limit to one or more symbols to update kline data for (e.g., 'BTC', 'ETH')."
-    )
-    
-    # Optional argument for filtering by marketcap
-    filtering_group.add_argument(
-        "--top",
-        type=int,
-        help="Limit to the top n symbols by marketcap."
-    )
-    
-    filtering_group.add_argument(
-        "--top-include-stable",
-        action="store_true",
-        help="Include stablecoins in the top list."
-    )
 
-    filtering_group.add_argument(
-        '--short-term',
-        action='store_true',
-        help='Use short-term settings (lookback: 1M, interval: 1h)'
-    )
-    
-    filtering_group.add_argument(
-        '--medium-term',
-        action='store_true',
-        help='Use meium-term settings (lookback: 3M, interval: 4h)'
-    )
-    
-    filtering_group.add_argument(
-        '--long-term',
-        action='store_true',
-        help='Use long-term settings (lookback: 1y, interval: 1d)'
-    )
-    
-    filtering_group.add_argument(
-        '--macro-term',
-        action='store_true',
-        help='Use long-term settings (lookback: 3y, interval: 1MS)'
-    )
+    # Optional argument for filtering by symbols
+    filtering_group.add_argument("--symbol", nargs="+", help="Limit to one or more symbols to update kline data for (e.g., 'BTC', 'ETH').")
+
+    # Optional argument for filtering by marketcap
+    filtering_group.add_argument("--top", type=int, help="Limit to the top n symbols by marketcap.")
+
+    filtering_group.add_argument("--top-include-stable", action="store_true", help="Include stablecoins in the top list.")
+
+    filtering_group.add_argument("--short-term", action="store_true", help="Use short-term settings (lookback: 1M, interval: 1h)")
+
+    filtering_group.add_argument("--medium-term", action="store_true", help="Use meium-term settings (lookback: 3M, interval: 4h)")
+
+    filtering_group.add_argument("--long-term", action="store_true", help="Use long-term settings (lookback: 1y, interval: 1d)")
+
+    filtering_group.add_argument("--macro-term", action="store_true", help="Use long-term settings (lookback: 3y, interval: 1MS)")
 
 
 def apply_filtering_flags(args) -> list[Kline]:
     # Override lookback and interval if *-term is set
     if args.short_term:
-        args.lookback = '1M'  # Override lookback to 1 Month
-        args.interval = '1h'   # Override interval to 1 Hour
+        args.lookback = "1M"  # Override lookback to 1 Month
+        args.interval = "1h"  # Override interval to 1 Hour
     elif args.medium_term:
-        args.lookback = '3M'  # Override lookback to 3 Months
-        args.interval = '4h'   # Override interval to 4 Hours
+        args.lookback = "3M"  # Override lookback to 3 Months
+        args.interval = "4h"  # Override interval to 4 Hours
     elif args.long_term:
-        args.lookback = '1y'  # Override lookback to 1 Year
-        args.interval = '1d'   # Override interval to 1 Day
+        args.lookback = "1y"  # Override lookback to 1 Year
+        args.interval = "1d"  # Override interval to 1 Day
     elif args.macro_term:
-        args.lookback = '3y'  # Override lookback to 3 Year
-        args.interval = '1MS'   # Override interval to 1 Month
+        args.lookback = "3y"  # Override lookback to 3 Year
+        args.interval = "1MS"  # Override interval to 1 Month
 
     def meta_filter(meta: KlineMeta) -> bool:
         if args.volume is not None:
@@ -136,9 +106,7 @@ def apply_filtering_flags(args) -> list[Kline]:
 
     symbols = Kline.cached_symbols(quote=args.quote, filter_symbols=symbols + top)
 
-    klines = list(
-        Kline.load(filter_symbols=symbols, interval=args.interval, quote=args.quote, meta_filter=meta_filter)
-    )
+    klines = list(Kline.load(filter_symbols=symbols, interval=args.interval, quote=args.quote, meta_filter=meta_filter))
 
     for kline in klines:
         kline.limit_by_loockback(lookback=args.lookback, offset=args.offset)

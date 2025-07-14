@@ -41,19 +41,19 @@ def interval_to_str(interval: timedelta) -> str:
     seconds = interval.seconds
     if seconds > 0:
         if seconds < 3600:
-            return f"{seconds//60}m"
+            return f"{seconds // 60}m"
         elif seconds < 3600 * 24:
-            return f"{seconds//60**2}h"
+            return f"{seconds // 60**2}h"
         elif seconds < 3600 * 24 * 30:
-            return f"{seconds//60//60//30}d"
+            return f"{seconds // 60 // 60 // 30}d"
 
     days = interval.days
     if days < 7:
         return f"{days}d"
     elif days < 30:
-        return f"{days//7}w"
+        return f"{days // 7}w"
     else:
-        return f"{days//30}M"
+        return f"{days // 30}M"
 
 
 @cache
@@ -62,6 +62,7 @@ def first_kline_date(symbol: str, interval: str, spot: Spot = None) -> datetime:
     response = spot.klines(symbol=symbol, interval=interval, startTime=0, limit=1)
     open_time = response[0][0] / 1000.0
     return datetime.fromtimestamp(open_time)
+
 
 def user_cache_dir(appname=None):
     """
@@ -73,9 +74,10 @@ def user_cache_dir(appname=None):
     Returns:
         str: Path to the user-specific cache directory.
     """
-    cache_home = os.environ.get('XDG_CACHE_HOME', os.path.expanduser('~/.cache'))
+    cache_home = os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache"))
 
     return os.path.join(cache_home, appname) if appname else cache_home
+
 
 @filecache(24 * 60 * 60)
 def coingecko_markets():

@@ -8,16 +8,14 @@ from upbot.analysis.insight import Insight
 
 
 def cli_parser():
-    parser = argparse.ArgumentParser(
-        description="Identify outperformer markets based on specified criteria."
-    )
+    parser = argparse.ArgumentParser(description="Identify outperformer markets based on specified criteria.")
 
     choices = ["drawdown", "coorelation", "performance", "wick", "insight"]
     parser.add_argument(
         "--metric",
         choices=choices,
         default="growth",
-        help=f"Specify the metric to identify outperformers (e.g., {", ".join(choices)}). Default is 'growth'.",
+        help=f"Specify the metric to identify outperformers (e.g., {', '.join(choices)}). Default is 'growth'.",
     )
 
     parser.add_argument(
@@ -59,8 +57,9 @@ def main():
     else:
         # Set options to display all columns
         import pandas as pd
-        pd.set_option('display.max_columns', None)  # Show all columns
-        pd.set_option('display.expand_frame_repr', False)  # Prevent wrapping to new lines
+
+        pd.set_option("display.max_columns", None)  # Show all columns
+        pd.set_option("display.expand_frame_repr", False)  # Prevent wrapping to new lines
         df = analyzer.get()
         print(df)
 
@@ -69,6 +68,7 @@ def main():
             analyzer.plot()
         else:
             print("Metric does not support plotting.")
+
 
 if __name__ == "__main__":
     main()

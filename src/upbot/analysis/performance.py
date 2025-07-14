@@ -30,9 +30,7 @@ class Performance:
             last_performance = cumprod.iloc[-1]
 
             # Store the symbol and its final performance
-            performance_data.append(
-                {"symbol": kline.symbol, "performance": last_performance}
-            )
+            performance_data.append({"symbol": kline.symbol, "performance": last_performance})
 
         # Create a DataFrame from the performance data
         data = pd.DataFrame(performance_data)
@@ -45,9 +43,7 @@ class Performance:
             data = data[data["zscore"] > 0]
 
         # Sort the DataFrame by performance in descending order
-        data = data.sort_values(by="performance", ascending=False).reset_index(
-            drop=True
-        )
+        data = data.sort_values(by="performance", ascending=False).reset_index(drop=True)
 
         return data
 
@@ -80,29 +76,23 @@ class Performance:
 
         def get_color_for_performance(performance, min_perf, max_perf):
             norm_perf = (performance - min_perf) / (max_perf - min_perf)  # Normalize between 0 and 1
-        
+
             if performance >= 1.0:
                 # Map normalized performance to a green gradient (from light to dark green)
                 green_intensity = mcolors.rgb_to_hsv((0, 1, 0))  # Pure green in RGB
                 adjusted_green = mcolors.hsv_to_rgb((green_intensity[0], norm_perf, 1))
                 # Convert RGB to Hex
-                return '#{:02x}{:02x}{:02x}'.format(int(adjusted_green[0] * 255),
-                                                    int(adjusted_green[1] * 255),
-                                                    int(adjusted_green[2] * 255))
+                return "#{:02x}{:02x}{:02x}".format(int(adjusted_green[0] * 255), int(adjusted_green[1] * 255), int(adjusted_green[2] * 255))
             else:
                 # Map normalized performance to a red gradient (from light to dark red)
                 red_intensity = mcolors.rgb_to_hsv((1, 0, 0))  # Pure red in RGB
                 adjusted_red = mcolors.hsv_to_rgb((red_intensity[0], norm_perf, 1))
                 # Convert RGB to Hex
-                return '#{:02x}{:02x}{:02x}'.format(int(adjusted_red[0] * 255),
-                                                    int(adjusted_red[1] * 255),
-                                                    int(adjusted_red[2] * 255))
+                return "#{:02x}{:02x}{:02x}".format(int(adjusted_red[0] * 255), int(adjusted_red[1] * 255), int(adjusted_red[2] * 255))
 
         for index, row in df.iterrows():
             # Get the color for each row based on performance
-            row_color = get_color_for_performance(
-                row.performance, min_performance, max_performance
-            )
+            row_color = get_color_for_performance(row.performance, min_performance, max_performance)
 
             table.add_row(
                 str(index),

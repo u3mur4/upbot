@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 from upbot.util import user_cache_dir
 
+
 @dataclass
 class KlineMeta:
     symbol: str

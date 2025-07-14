@@ -163,9 +163,7 @@ class BinanceMarketDataKlineBuilder:
         else:
             df["date"] = pd.to_datetime(df["date"], unit="ms")
         df.set_index("date", inplace=True)
-        df = df.resample(interval).aggregate(
-            {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
-        )
+        df = df.resample(interval).aggregate({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
         return df
 
     def _load_all_files(self, files: list[str], interval: str):
@@ -253,7 +251,7 @@ class BinanceMarketDataAggTradeBuilder:
         return url_paths
 
     def _load_df(self, path: str, interval: str = None) -> pd.DataFrame:
-        with zipfile.ZipFile(path, 'r') as z:
+        with zipfile.ZipFile(path, "r") as z:
             # Assuming the first file in the zip is the one to read
             file_name = z.namelist()[0]
             with z.open(file_name) as f:
@@ -282,9 +280,7 @@ class BinanceMarketDataAggTradeBuilder:
                 # df.set_index("timestamp", inplace=True)
 
                 if interval is not None:
-                    df = df.resample(interval).apply(
-                        {"price": "mean", "quantity": "sum", "cum_vol": "last", "cum_vol_btc": "last"}
-                    )
+                    df = df.resample(interval).apply({"price": "mean", "quantity": "sum", "cum_vol": "last", "cum_vol_btc": "last"})
                 return df
 
     def _load_all_files(self, files: list[str], interval: str):

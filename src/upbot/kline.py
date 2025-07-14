@@ -65,7 +65,6 @@ class Kline:
     def cached_symbols(quote: str = None, filter_symbols: list[str] = None) -> list[str]:
         result = []
 
-
         for kline_cache_path in glob.glob(str(Kline.cache_file("*"))):
             _, tail = os.path.split(kline_cache_path)
             symbol = tail.removesuffix(".parquet")
@@ -79,12 +78,10 @@ class Kline:
             filter_symbols = list(map(str.upper, filter_symbols))
             result = list(
                 filter(
-                    lambda symbol: symbol in filter_symbols
-                    or (symbol.removesuffix(quote) in filter_symbols),
+                    lambda symbol: symbol in filter_symbols or (symbol.removesuffix(quote) in filter_symbols),
                     result,
                 )
             )
-
 
         return result
 
@@ -121,18 +118,11 @@ class Kline:
             return pd.read_parquet(Kline.cache_file(symbol))
 
     @staticmethod
-    def load(
-        filter_symbols: list[str] = None, interval="5m", quote=None, meta_filter=None, kline_filter=None
-    ) -> Iterator["Kline"]:
+    def load(filter_symbols: list[str] = None, interval="5m", quote=None, meta_filter=None, kline_filter=None) -> Iterator["Kline"]:
         symbols = Kline.cached_symbols(quote=quote, filter_symbols=filter_symbols)
 
         with ThreadPoolExecutor() as executor:
-            future_to_symbol = {
-                executor.submit(
-                    _load_kline_worker, symbol, interval, meta_filter, kline_filter
-                ): symbol
-                for symbol in symbols
-            }
+            future_to_symbol = {executor.submit(_load_kline_worker, symbol, interval, meta_filter, kline_filter): symbol for symbol in symbols}
 
             for future in as_completed(future_to_symbol):
                 symbol = future_to_symbol[future]
@@ -275,32 +265,24 @@ class Kline:
         start_time -= self.interval * 2
 
         try:
-            open_time, open, high, low, close, volume, weights = _binanace_historical_klines(
-                self.symbol, self.interval_str, start_time, spot
-            )
+            open_time, open, high, low, close, volume, weights = _binanace_historical_klines(self.symbol, self.interval_str, start_time, spot)
             self.extend(open_time, open, high, low, close, volume)
         except Exception as e:
             self.log.warn("cache update exception", exception=str(e))
             return 0, 0
 
-        self.log.info(
-            "cache updated", start_time=start_time.isoformat(), weight=weights[0]
-        )
+        self.log.info("cache updated", start_time=start_time.isoformat(), weight=weights[0])
 
         if save_if_updated:
             self.save()
 
         return weights[0]
 
-    def find_closest_int_index(
-        self, value: datetime | timedelta | str | int | float
-    ) -> int:
+    def find_closest_int_index(self, value: datetime | timedelta | str | int | float) -> int:
         if isinstance(value, str):
             if seconds := timeparse(value):
                 value = timedelta(seconds=seconds)
-            elif date_ := dateparser.parse(
-                value, settings={"TIMEZONE": "utc", "RETURN_AS_TIMEZONE_AWARE": False}
-            ):
+            elif date_ := dateparser.parse(value, settings={"TIMEZONE": "utc", "RETURN_AS_TIMEZONE_AWARE": False}):
                 value = date_
 
         if isinstance(value, timedelta):
@@ -349,9 +331,7 @@ class Kline:
         else:
             raise ValueError(f"Unrecognized time unit: {unit}")
 
-    def limit_by_loockback(
-        self, lookback: timedelta | str | None, offset: timedelta | str | None = None
-    ):
+    def limit_by_loockback(self, lookback: timedelta | str | None, offset: timedelta | str | None = None):
         """
         Applies a time filter based on the lookback period and offset to limit the data.
 
@@ -366,12 +346,8 @@ class Kline:
         most_recent_time = self.df.index[-1]
 
         # Parse lookback and offset into timedelta objects if they are strings
-        lookback_delta = (
-            self._parse_time_delta(lookback) if isinstance(lookback, str) else lookback
-        )
-        offset_delta = (
-            self._parse_time_delta(offset) if isinstance(offset, str) else offset
-        )
+        lookback_delta = self._parse_time_delta(lookback) if isinstance(lookback, str) else lookback
+        offset_delta = self._parse_time_delta(offset) if isinstance(offset, str) else offset
 
         # Apply offset (if any) to the most recent time
         if offset_delta is not None:
@@ -392,9 +368,7 @@ class Kline:
         end: datetime | timedelta | str | int = None,
     ):
         start_index = self.find_closest_int_index(start) if start is not None else 0
-        end_index = (
-            self.find_closest_int_index(end) if end is not None else len(self) - 1
-        )
+        end_index = self.find_closest_int_index(end) if end is not None else len(self) - 1
         self.df = self.df.iloc[start_index : end_index + 1]
 
     def append(
@@ -533,9 +507,7 @@ def _binanace_historical_klines(
     klines_start_time = int(start_time.timestamp() * 1000)
     open_time, open, high, low, close, volume = [], [], [], [], [], []
     while True:
-        response = spot.klines(
-            symbol=symbol, interval=interval, startTime=klines_start_time, limit=1000
-        )
+        response = spot.klines(symbol=symbol, interval=interval, startTime=klines_start_time, limit=1000)
         usage = response["limit_usage"]
         weight = int(usage["x-mbx-used-weight"])
         weight1m = int(usage["x-mbx-used-weight-1m"])
@@ -555,9 +527,7 @@ def _binanace_historical_klines(
         if weight > sleep_weight or weight1m > sleep_weight:
             time.sleep(1)
 
-    open_time = list(
-        map(lambda timestamp: datetime.utcfromtimestamp(timestamp), open_time)
-    )
+    open_time = list(map(lambda timestamp: datetime.utcfromtimestamp(timestamp), open_time))
 
     return open_time, open, high, low, close, volume, (weight, weight1m)
 
@@ -565,12 +535,7 @@ def _binanace_historical_klines(
 def _load_kline_worker(symbol, interval, meta_filter, kline_filter):
     meta = KlineMeta.load(symbol)
 
-    if (
-        meta_filter is None
-        and meta.default_filter()
-        or meta_filter is not None
-        and meta_filter(meta)
-    ):
+    if meta_filter is None and meta.default_filter() or meta_filter is not None and meta_filter(meta):
         return
 
     kline = Kline(symbol, interval)
@@ -587,9 +552,7 @@ def binance_all_trading_symbols(quote=None, filter_symbols=None):
     symbols = info["symbols"]
     symbols = list(filter(lambda symbol: symbol["status"] == "TRADING", symbols))
     if quote:
-        symbols = list(
-            filter(lambda symbol: symbol["quoteAsset"] == str(quote).upper(), symbols)
-        )
+        symbols = list(filter(lambda symbol: symbol["quoteAsset"] == str(quote).upper(), symbols))
 
     symbols = [symbol["symbol"] for symbol in symbols]
 
@@ -597,12 +560,9 @@ def binance_all_trading_symbols(quote=None, filter_symbols=None):
         filter_symbols = list(map(str.upper, filter_symbols))
         symbols = list(
             filter(
-                lambda symbol: symbol in filter_symbols
-                or (symbol.removesuffix(quote) in filter_symbols),
+                lambda symbol: symbol in filter_symbols or (symbol.removesuffix(quote) in filter_symbols),
                 symbols,
             )
         )
 
-
     return symbols
-
