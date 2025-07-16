@@ -59,7 +59,7 @@ class Bar:
         return (self.close / self.open - 1) * 100
 
     def up(self) -> bool:
-        return self.open >= self.close
+        return self.close >= self.open
 
     def down(self) -> bool:
         return not self.up()
