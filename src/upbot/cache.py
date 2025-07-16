@@ -5,7 +5,7 @@ import requests
 import glob
 import pandas as pd
 
-from numba import njit
+# from numba import njit
 from pathlib import Path
 from datetime import date, timedelta
 from multiprocessing.pool import ThreadPool
@@ -179,7 +179,7 @@ class BinanceMarketDataKlineBuilder:
         return self._load_all_files(files, interval)
 
 
-@njit
+# @njit
 def cumcustom(quantity, maker):
     running_total = 0.0
     total = []

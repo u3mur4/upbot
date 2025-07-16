@@ -20,13 +20,16 @@ dependencies = [
     "binance-connector>=3.12.0",
     "dateparser>=1.2.1",
     "fastparquet>=2024.11.0",
+    "finplot>=1.9.7",
     "numpy>=2.3.0",
     "pandas>=2.3.0",
     "pytimeparse>=1.1.8",
     "requests",
     "rich>=14.0.0",
     "scipy>=1.15.3",
+    "structlog>=25.4.0",
     "ta>=0.11.0",
+    "tqdm>=4.67.1",
 ]
 
 [project.optional-dependencies]
