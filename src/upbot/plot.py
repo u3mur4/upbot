@@ -34,7 +34,7 @@ class Plotter:
         return self.marker(data, color="#cf0e3b", style="v", legend="sell", width=2, **kwargs)
 
     def line(self, data, color=None, width=1, **kwargs):
-        if data.empty:
+        if hasattr(data, "empty") and data.empty:
             return
         return self.base.plot(data, ax=self.ax, color=color, style="-", width=width, **kwargs)
 

@@ -23,6 +23,7 @@ dependencies = [
     "finplot>=1.9.7",
     "numpy>=2.3.0",
     "pandas>=2.3.0",
+    "pyarrow>=20.0.0",
     "pytimeparse>=1.1.8",
     "requests",
     "rich>=14.0.0",
