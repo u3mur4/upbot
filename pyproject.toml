@@ -36,6 +36,10 @@ dev = [
 ]
 notebooks = [
     "beautifulsoup4>=4.13.4",
+    "ipykernel>=6.29.5",
+    "kaleido>=1.0.0",
+    "nbformat>=5.10.4",
+    "plotly>=6.1.2",
     "selenium>=4.33.0",
 ]
 
