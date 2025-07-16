@@ -10,7 +10,7 @@ import dateparser
 
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Iterator, Self
+from typing import Iterator
 from pytimeparse.timeparse import timeparse
 from tempfile import NamedTemporaryFile
 from binance.spot import Spot
@@ -19,7 +19,6 @@ from binance.websocket.spot.websocket_stream import (
 )
 from pathlib import Path
 from datetime import timedelta, datetime, date
-from bisect import bisect_left
 from multiprocessing.pool import ThreadPool
 import tqdm
 

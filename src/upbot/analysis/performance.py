@@ -4,7 +4,6 @@ from scipy import stats
 import finplot as fplt
 from rich.console import Console
 from rich.table import Table
-from rich.style import Style
 from rich import box
 import matplotlib.colors as mcolors
 

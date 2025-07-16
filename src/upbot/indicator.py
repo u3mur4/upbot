@@ -4,7 +4,6 @@ import ta.trend as trend
 
 # from ta.trend import ema_indicator, sma_indicator
 # from ta.volatility import average_true_range
-import ta
 import pandas as pd
 
 
