@@ -12,6 +12,7 @@ from multiprocessing.pool import ThreadPool
 
 from upbot.util import first_kline_date
 import zipfile
+import xml.etree.ElementTree as ET
 
 
 class _BinanceHistoricalDataDownloader:
@@ -196,24 +197,67 @@ def cumcustom(quantity, maker):
 class BinanceMarketDataAggTradeBuilder:
     BINANCE_MARKET_DATA_CACHE_DIR = "/mnt/data/other/binance-agg-trade-history"
 
+    # Use a class-level constant for the S3 bucket URL.
+    _BASE_URL = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
+
     def __init__(self, symbol: str, checksum: bool = False) -> None:
         self.symbol = symbol
         self.checksum = checksum
 
     @property
     def monthly_files(self) -> list[str]:
+        """
+        Fetches the list of monthly aggTrades .zip files for the symbol
+        by querying the S3 bucket index.
+
+        This operation makes a single network request and is cached after the
+        first access.
+
+        Returns:
+            A list of file names (e.g., ['LINKUSDT-aggTrades-2019-01.zip', ...])
+            or an empty list if the request fails or no files are found.
+        """
+        # 1. Construct the request parameters
+        # The prefix defines the 'directory' in the S3 bucket to list.
+        prefix = f"data/spot/monthly/aggTrades/{self.symbol}/"
+        params = {'delimiter': '/', 'prefix': prefix}
+        
         file_names = []
-        current = date(year=2017, month=9, day=1)
-        now = date.today()
+        try:
+            # 2. Make the HTTP GET request to the S3 bucket URL
+            response = requests.get(self._BASE_URL, params=params)
+            
+            # Raise an exception for bad status codes (4xx or 5xx)
+            response.raise_for_status()
 
-        first_valid_found = False
-        while current < now and (current.year != now.year or current.month != now.month):
-            file_name = f"{self.symbol}-aggTrades-{current.year}-{current.month:02d}.zip"
-            if first_valid_found or self._url_is_valid(self.get_monthly_file_url(file_name)):
-                file_names.append(file_name)
-                first_valid_found = True
-            current = date(current.year + int(current.month / 12), ((current.month % 12) + 1), 1)
+            # 3. Parse the XML response
+            # Use response.content for robust encoding handling
+            root = ET.fromstring(response.content)
 
+            # 4. Find all <Key> elements and extract the file names
+            # The S3 response may include a namespace, which ElementTree requires.
+            # A common one is 'http://s3.amazonaws.com/doc/2006-03-01/'.
+            # We will search for tags ignoring the namespace for simplicity and robustness.
+            for contents in root.findall("{*}Contents"):
+                key_element = contents.find("{*}Key")
+                if key_element is not None and key_element.text:
+                    key_text = key_element.text
+                    # We only want the .zip files, not the .CHECKSUM files
+                    if key_text.endswith('.zip'):
+                        # The key is the full path, so we split by '/' and take the last part
+                        filename = key_text.rsplit('/', 1)[-1]
+                        file_names.append(filename)
+
+        except requests.RequestException as e:
+            # log.error(f"Failed to fetch file list for {self.symbol}: {e}")
+            # Return an empty list to indicate failure
+            return []
+        except ET.ParseError as e:
+            # log.error(f"Failed to parse XML response for {self.symbol}. Response text: {response.text[:500]}... Error: {e}")
+            return []
+
+        # The files are often not sorted in the XML response, so we sort them.
+        file_names.sort()
         return file_names
 
     @property
