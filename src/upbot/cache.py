@@ -220,13 +220,13 @@ class BinanceMarketDataAggTradeBuilder:
         # 1. Construct the request parameters
         # The prefix defines the 'directory' in the S3 bucket to list.
         prefix = f"data/spot/monthly/aggTrades/{self.symbol}/"
-        params = {'delimiter': '/', 'prefix': prefix}
-        
+        params = {"delimiter": "/", "prefix": prefix}
+
         file_names = []
         try:
             # 2. Make the HTTP GET request to the S3 bucket URL
             response = requests.get(self._BASE_URL, params=params)
-            
+
             # Raise an exception for bad status codes (4xx or 5xx)
             response.raise_for_status()
 
@@ -243,9 +243,9 @@ class BinanceMarketDataAggTradeBuilder:
                 if key_element is not None and key_element.text:
                     key_text = key_element.text
                     # We only want the .zip files, not the .CHECKSUM files
-                    if key_text.endswith('.zip'):
+                    if key_text.endswith(".zip"):
                         # The key is the full path, so we split by '/' and take the last part
-                        filename = key_text.rsplit('/', 1)[-1]
+                        filename = key_text.rsplit("/", 1)[-1]
                         file_names.append(filename)
 
         except requests.RequestException as e:
