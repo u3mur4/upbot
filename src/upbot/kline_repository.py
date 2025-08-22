@@ -26,6 +26,7 @@ class KlineRepository:
         self.cache_dir = cache_dir or self.DEFAULT_CACHE_DIR
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.log = structlog.get_logger(module="KlineRepository")
+        self.spot_client = Spot(show_limit_usage=True)
 
     def get_cache_file(self, symbol: str) -> Path:
         return self.cache_dir.joinpath(f"{symbol.upper()}.parquet")
@@ -165,7 +166,7 @@ class KlineRepository:
         start_time -= kline.interval * 2
 
         try:
-            open_time, open, high, low, close, volume, weights = _binanace_historical_klines(kline.symbol, kline.interval, start_time)
+            open_time, open, high, low, close, volume, weights = self._fetch_historical_klines(kline.symbol, kline.interval, start_time)
             kline.update_bars(open_time, open, high, low, close, volume)
         except Exception as e:
             self.log.warn("cache update exception", exception=str(e))
@@ -182,34 +183,33 @@ class KlineRepository:
         return "Incremental update"
 
 
-def _binanace_historical_klines(symbol: str, interval: timedelta, start_time: datetime) -> tuple[list, list, list, list, list, list, tuple[int, int]]:
-    spot = Spot(show_limit_usage=True)
-    sleep_weight = 500
+    def _fetch_historical_klines(self, symbol: str, interval: timedelta, start_time: datetime) -> tuple[list, list, list, list, list, list, tuple[int, int]]:
+        sleep_weight = 500
 
-    klines_start_time = int(start_time.timestamp() * 1000)
-    open_time, open, high, low, close, volume = [], [], [], [], [], []
-    while True:
-        response = spot.klines(symbol=symbol, interval=interval_to_str(interval), startTime=klines_start_time, limit=1000)
-        usage = response["limit_usage"]
-        weight = int(usage["x-mbx-used-weight"])
-        weight1m = int(usage["x-mbx-used-weight-1m"])
+        klines_start_time = int(start_time.timestamp() * 1000)
+        open_time, open, high, low, close, volume = [], [], [], [], [], []
+        while True:
+            response = self.spot_client.klines(symbol=symbol, interval=interval_to_str(interval), startTime=klines_start_time, limit=1000)
+            usage = response["limit_usage"]
+            weight = int(usage["x-mbx-used-weight"])
+            weight1m = int(usage["x-mbx-used-weight-1m"])
 
-        if not response or not response["data"]:
-            break
-        for data in response["data"]:
-            open_time.append(data[0] / 1000.0)
-            open.append(float(data[1]))
-            high.append(float(data[2]))
-            low.append(float(data[3]))
-            close.append(float(data[4]))
-            volume.append(float(data[5]))
+            if not response or not response["data"]:
+                break
+            for data in response["data"]:
+                open_time.append(data[0] / 1000.0)
+                open.append(float(data[1]))
+                high.append(float(data[2]))
+                low.append(float(data[3]))
+                close.append(float(data[4]))
+                volume.append(float(data[5]))
 
-        interval_ms = interval.total_seconds() * 1000
-        klines_start_time = int(open_time[-1] * 1000 + interval_ms)
+            interval_ms = interval.total_seconds() * 1000
+            klines_start_time = int(open_time[-1] * 1000 + interval_ms)
 
-        if weight > sleep_weight or weight1m > sleep_weight:
-            time.sleep(1)
+            if weight > sleep_weight or weight1m > sleep_weight:
+                time.sleep(1)
 
-    open_time = list(map(lambda timestamp: datetime.fromtimestamp(timestamp, timezone.utc), open_time))
+        open_time = list(map(lambda timestamp: datetime.fromtimestamp(timestamp, timezone.utc), open_time))
 
-    return open_time, open, high, low, close, volume, (weight, weight1m)
+        return open_time, open, high, low, close, volume, (weight, weight1m)

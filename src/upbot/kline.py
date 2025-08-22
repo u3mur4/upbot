@@ -7,7 +7,7 @@ from binance.websocket.spot.websocket_stream import (
 )
 from datetime import timedelta, datetime, timezone
 from upbot.bar import Bar
-from upbot.util import interval_to_str
+from upbot.util import interval_to_str, timedelta_to_pandas_freq
 from upbot.plot import Plotter
 import dateparser
 from pandas.api.types import is_datetime64_any_dtype
@@ -116,9 +116,6 @@ class Kline:
         if self.interval == interval or len(self) == 0:
             return self.copy()
 
-        if isinstance(interval, str) and interval.endswith("m"):
-            interval = interval + "in"
-
         logic = {
             "open": "first",
             "high": "max",
@@ -126,7 +123,7 @@ class Kline:
             "close": "last",
             "volume": "sum",
         }
-        df = self.df.resample(interval).apply(logic).dropna()
+        df = self.df.resample(timedelta_to_pandas_freq(interval)).apply(logic).dropna()
         return self.from_df(self.symbol, df)
 
     def update_bars(
