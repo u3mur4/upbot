@@ -5,6 +5,7 @@ import pickle
 import time
 import tempfile
 import requests
+import pandas as pd
 
 from binance.spot import Spot
 from datetime import datetime, timedelta
@@ -80,6 +81,112 @@ def user_cache_dir(appname=None):
 
 
 @filecache(24 * 60 * 60)
-def coingecko_markets():
+def coingecko_markets_by_marketcap() -> list[str]:
     params = {"vs_currency": "usd", "order": "market_cap_desc", "per_page": "100", "page": "1", "sparkline": "false"}
     return requests.get("https://api.coingecko.com/api/v3/coins/markets", params=params).json()
+
+@filecache(24 * 60 * 60)
+def cmc_stablecoins() -> list[str]:
+    """
+    Fetches the list of all fiat-backed stablecoin symbols from CoinMarketCap.
+
+    This function first finds the category ID for "Fiat-backed Stablecoin" and then
+    uses that ID to retrieve all cryptocurrencies in that category, returning a list
+    of their symbols.
+
+    The CoinMarketCap API key must be available in the environment variable
+    'CMC_API_KEY'.
+
+    Returns:
+        list: A list of strings, where each string is a stablecoin symbol (e.g., ['USDT', 'USDC']).
+              Returns an empty list if the API key is not found or an error occurs.
+
+    Raises:
+        ValueError: If the API key environment variable is not set.
+        ConnectionError: If there is a network problem.
+        Exception: For other API-related errors (e.g., invalid key, bad request).
+    """
+    api_key = os.environ.get('CMC_API_KEY')
+    if not api_key:
+        raise ValueError("Error: CMC_API_KEY environment variable not set.")
+
+    base_url = 'https://pro-api.coinmarketcap.com/v1/cryptocurrency/'
+    headers = {
+        'Accepts': 'application/json',
+        'X-CMC_PRO_API_KEY': api_key,
+    }
+    session = requests.Session()
+    session.headers.update(headers)
+
+    # curl -H "X-CMC_PRO_API_KEY: $CMC_API_KEY" -H "Accept: application/json" \
+    # -G "https://pro-api.coinmarketcap.com/v1/cryptocurrency/categories" \ 
+    # | jq '.data[] | select(.name == "Fiat Stablecoin")' 
+    stablecoin_category_id = "6634dccba7b6f0637eec196a"
+
+    # Get all coins in that category using the found ID
+    try:
+        category_url = base_url + 'category'
+        parameters = {
+            'id': stablecoin_category_id,
+            # 'limit': 100 # Set a high limit to get all coins in the category
+        }
+        response = session.get(category_url, params=parameters)
+        response.raise_for_status()
+        data = response.json()
+
+        coins = data['data']['coins']
+
+        # Step 3: Extract the symbols from the list of coins
+        symbols = [coin['symbol'] for coin in coins]
+        return symbols
+    except requests.exceptions.RequestException as e:
+        print(f"Error fetching coins for category ID {stablecoin_category_id}: {e}")
+        return []
+
+def timedelta_to_pandas_freq(delta: timedelta) -> str:
+    """
+    Converts a timedelta object to a pandas-compatible frequency string.
+    
+    This is necessary because pandas resample() uses specific frequency
+    aliases (like 'T' for minutes) that differ from common short-forms.
+
+    Args:
+        delta: The timedelta to convert.
+
+    Returns:
+        A string suitable for use in pandas.DataFrame.resample().
+
+    Raises:
+        ValueError: If the timedelta does not correspond to a simple,
+                    supported frequency (e.g., a mix of days and seconds).
+    """
+    total_seconds = delta.total_seconds()
+
+    if total_seconds == 0:
+        raise ValueError("Timedelta cannot be zero")
+
+    # Check for common, simple units first
+    if total_seconds % (60 * 60 * 24) == 0: # Days
+        days = int(total_seconds / (60 * 60 * 24))
+        return f"{days}D"
+    if total_seconds % (60 * 60) == 0: # Hours
+        hours = int(total_seconds / (60 * 60))
+        return f"{hours}H"
+    if total_seconds % 60 == 0: # Minutes
+        minutes = int(total_seconds / 60)
+        return f"{minutes}T" # 'T' is the alias for minutes
+    if total_seconds < 60 and 60 % total_seconds == 0: # Seconds
+        return f"{int(total_seconds)}S"
+
+    # For more complex or monthly/yearly frequencies, pandas can often infer
+    # from the timedelta object directly, but it's less common for klines.
+    # If the simple checks fail, try the direct conversion.
+    try:
+        # This works for standard frequencies like weeks ('W')
+        freq = pd.tseries.frequencies.to_offset(delta).freqstr
+        if freq:
+            return freq
+    except ValueError:
+        pass # Fall through to the error
+
+    raise ValueError(f"Could not convert complex timedelta '{delta}' to a simple pandas frequency string.")

@@ -10,7 +10,7 @@ from pathlib import Path
 from datetime import date, timedelta
 from multiprocessing.pool import ThreadPool
 
-from upbot.util import first_kline_date
+from upbot.util import first_kline_date, timedelta_to_pandas_freq
 import zipfile
 import xml.etree.ElementTree as ET
 
@@ -164,15 +164,15 @@ class BinanceMarketDataKlineBuilder:
         else:
             df["date"] = pd.to_datetime(df["date"], unit="ms")
         df.set_index("date", inplace=True)
-        df = df.resample(interval).aggregate({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
+        df = df.resample(timedelta_to_pandas_freq(interval)).aggregate({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
         return df
 
-    def _load_all_files(self, files: list[str], interval: str):
+    def _load_all_files(self, files: list[str], interval: timedelta):
         params = zip(files, len(files) * [interval])
         results = ThreadPool().imap(self._load_df, params)
         return pd.concat(results, sort=False)
 
-    def run(self, interval="1min"):
+    def run(self, interval: timedelta):
         downloader = _BinanceHistoricalDataDownloader(
             self.symbol, self.urls, BinanceMarketDataKlineBuilder.BINANCE_MARKET_DATA_CACHE_DIR, checksum=self.checksum
         )
