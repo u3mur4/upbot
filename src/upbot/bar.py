@@ -66,13 +66,5 @@ class Bar:
     def range(self):
         return self.high - self.low
 
-    # def __add__(self, other: timedelta):
-    #     index = self.kline.find_closest_int_index(self.open_time + other)
-    #     return Bar(self.kline, index)
-
-    # def __sub__(self, other: timedelta):
-    #     index = self.kline.find_closest_int_index(self.open_time - other)
-    #     return Bar(self.kline, index)
-
     def __str__(self) -> str:
         return f"T: {self.open_time.isoformat()}, O: {self.open:<9f}, H: {self.high:<9f}, L: {self.low:<9f}, C: {self.close:<9f}, V: {self.volume:f}"
