@@ -166,7 +166,7 @@ class KlineRepository:
 
         try:
             open_time, open, high, low, close, volume, weights = _binanace_historical_klines(kline.symbol, kline.interval, start_time)
-            kline.apply_bars(open_time, open, high, low, close, volume)
+            kline.update_bars(open_time, open, high, low, close, volume)
         except Exception as e:
             self.log.warn("cache update exception", exception=str(e))
             return

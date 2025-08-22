@@ -1,154 +1,52 @@
-import contextlib
-import glob
-import os
-import shutil
-import time
 import json
 import pandas as pd
 import structlog
-import dateparser
-
-
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Iterator
-from pytimeparse.timeparse import timeparse
-from tempfile import NamedTemporaryFile
-from binance.spot import Spot
+from typing import Union, Sequence
 from binance.websocket.spot.websocket_stream import (
     SpotWebsocketStreamClient as WebsocketClient,
 )
-from pathlib import Path
-from datetime import timedelta, datetime, date
-from multiprocessing.pool import ThreadPool
-import tqdm
-
-
+from datetime import timedelta, datetime, timezone
 from upbot.bar import Bar
-from upbot.meta import KlineMeta
-from upbot.cache import BinanceMarketDataKlineBuilder
-from upbot.util import user_cache_dir, interval_to_str
+from upbot.util import interval_to_str
 from upbot.plot import Plotter
-from upbot.util import coingecko_markets, filecache
+import dateparser
+from pandas.api.types import is_datetime64_any_dtype
 
 
 class Kline:
-    def __init__(
-        self,
-        symbol: str,
-        interval: str | timedelta = timedelta(minutes=5),
-        load_cache=True,
-    ):
-        self.log = structlog.get_logger(symbol=symbol)
+    COLUMNS = ["open", "high", "low", "close", "volume"]
+    BASE_INTERVAL = timedelta(minutes=5)
+
+    def __init__(self, symbol: str, df: pd.DataFrame):
+        if not df.index.empty and not is_datetime64_any_dtype(df.index):
+            raise TypeError("Kline DataFrame index must be a DatetimeIndex.")
+
+        # Enforce UTC-aware DatetimeIndex
+        if not df.index.empty and df.index.tzinfo is None:
+            self.df = df.copy()
+            self.df.index = self.df.index.tz_localize("UTC")
+        elif not df.index.empty and str(df.index.tzinfo) != "UTC":
+            self.df = df.tz_convert("UTC")
+        else:
+            self.df = df
+
         self.symbol = symbol.upper()
-        # s = time.monotonic()
-        self.df = Kline.load_cache(symbol) if load_cache else None
-        # print(f"Elapsed time: {time.monotonic()-s:.6f} seconds")
-        if self.df is None:
-            self.df = pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
-        self._interval = None
-        self.interval = interval
-        self.log = self.log.bind(interval=self.interval_str)
+        # The cached interval starts as None. It will be computed later.
+        self._interval: timedelta | None = None
+        self.log = structlog.get_logger(symbol=symbol, interval=self.interval_str)
 
-    @staticmethod
-    def cache_dir() -> Path:
-        cache_dir = Path(user_cache_dir("crypto"))
-        cache_dir = cache_dir.joinpath("kline")
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        return cache_dir
+    @classmethod
+    def from_df(cls, symbol: str, df: pd.DataFrame) -> "Kline":
+        """The primary, explicit constructor from a DataFrame."""
+        return cls(symbol, df)
 
-    @staticmethod
-    def cache_file(symbol: str) -> Path:
-        return Kline.cache_dir().joinpath(f"{symbol.upper()}.parquet")
-
-    @staticmethod
-    def cached_symbols(quote: str = None, filter_symbols: list[str] = None) -> list[str]:
-        result = []
-
-        for kline_cache_path in glob.glob(str(Kline.cache_file("*"))):
-            _, tail = os.path.split(kline_cache_path)
-            symbol = tail.removesuffix(".parquet")
-            result.append(symbol.upper())
-
-        if quote:
-            quote = quote.upper()
-            result = list(filter(lambda symbol: symbol.endswith(quote), result))
-
-        if filter_symbols:
-            filter_symbols = list(map(str.upper, filter_symbols))
-            result = list(
-                filter(
-                    lambda symbol: symbol in filter_symbols or (symbol.removesuffix(quote) in filter_symbols),
-                    result,
-                )
-            )
-
-        return result
-
-    @staticmethod
-    def top_by_marketcap(n: int, quote=None, exclude=None, exclude_stable=True) -> list[str]:
-        stable_coin = ["USDT", "USDC", "BUSD", "DAI", "TUSD", "USDP", "USDD", "GUSD", "FEI", "USTC"]
-        result = []
-
-        if quote:
-            quote_markets = binance_all_trading_symbols(quote=quote)
-
-        for market in coingecko_markets():
-            symbol = market["symbol"].upper()
-            if exclude and symbol in exclude:
-                continue
-            if exclude_stable and symbol in stable_coin:
-                continue
-
-            if quote:
-                market = f"{symbol}{quote}".upper()
-                if market not in quote_markets:
-                    continue
-
-            result.append(market)
-
-            if len(result) == n:
-                break
-
-        return result
-
-    @staticmethod
-    def load_cache(symbol) -> pd.DataFrame:
-        with contextlib.suppress(FileNotFoundError):
-            return pd.read_parquet(Kline.cache_file(symbol))
-
-    @staticmethod
-    def load(filter_symbols: list[str] = None, interval="5m", quote=None, meta_filter=None, kline_filter=None) -> Iterator["Kline"]:
-        symbols = Kline.cached_symbols(quote=quote, filter_symbols=filter_symbols)
-
-        with ThreadPoolExecutor() as executor:
-            future_to_symbol = {executor.submit(_load_kline_worker, symbol, interval, meta_filter, kline_filter): symbol for symbol in symbols}
-
-            for future in as_completed(future_to_symbol):
-                symbol = future_to_symbol[future]
-                future_to_symbol.pop(future)  # remove future for memory saving
-                try:
-                    kline = future.result()
-                    if kline is not None:
-                        yield kline
-                except Exception as exc:
-                    print("%r generated an exception: %s" % (symbol, exc))
-
-    @staticmethod
-    def update_batch(quote=None, no_progress=False, filter_symbols=None):
-        if quote:
-            quote = quote.upper()
-
-        trading_symbols = binance_all_trading_symbols(quote=quote, filter_symbols=filter_symbols)
-
-        def update(symbol: str):
-            kline = Kline(symbol)
-            return kline.symbol, kline.update()
-
-        results = ThreadPool(2).imap(update, trading_symbols)
-
-        pbar = tqdm.tqdm(results, disable=no_progress, total=len(trading_symbols))
-        for return_value in pbar:
-            pass
+    @classmethod
+    def empty(cls, symbol: str) -> "Kline":
+        """Creates a new, empty Kline object with the correct structure."""
+        df = pd.DataFrame(columns=cls.COLUMNS)
+        df.index = pd.to_datetime(df.index, utc=True)
+        df.index.name = "open_time"
+        return cls(symbol, df)
 
     @property
     def open_times(self) -> pd.DatetimeIndex:
@@ -174,38 +72,49 @@ class Kline:
     def volumes(self) -> pd.Series:
         return self.df.volume
 
-    def clear(self):
-        self.df = pd.DataFrame(columns=self.df.columns)
-
-    def to_satoshi(self):
-        self.satoshi = True
-        self.df[["open", "high", "low", "close"]] *= 100_000_000
-
     @property
     def interval_str(self) -> str:
         return interval_to_str(self.interval)
 
     @property
     def interval(self) -> timedelta:
+        # If the interval is not cached, compute and store it.
+        if self._interval is None:
+            if self.df.empty:
+                # For an empty df, we don't cache the result permanently,
+                # as it might be populated later. We just return the base.
+                return self.BASE_INTERVAL
+
+            # This is the expensive calculation.
+            diffs = self.df.index.to_series().diff().dropna()
+
+            if diffs.empty:
+                # If there's only one row, we can't know the interval.
+                # Return the base as a sensible default.
+                calculated_interval = self.BASE_INTERVAL
+            else:
+                calculated_interval = diffs.mode()[0]
+
+            # Cache the calculated interval.
+            self._interval = calculated_interval
+
         return self._interval
 
-    @interval.setter
-    def interval(self, interval: str | timedelta):
-        if interval is None:
-            return
+    def __bool__(self) -> bool:
+        """Determines the truthiness of the Kline object."""
+        return not self.df.empty
 
-        self._resample(interval)
+    def copy(self) -> "Kline":
+        return Kline(self.symbol, self.df.copy())
 
-        if len(self) > 2:
-            self._interval = self[1].open_time - self[0].open_time
-        elif isinstance(interval, timedelta):
-            self._interval = interval
-        else:
-            self._interval = timedelta(seconds=timeparse(interval))
+    def to_satoshi(self) -> "Kline":
+        df = self.df.copy()
+        df[["open", "high", "low", "close"]] *= 100_000_000
+        return self.from_df(self.symbol, df)
 
-    def _resample(self, interval: timedelta | str):
-        if self._interval == interval or len(self) == 0:
-            return
+    def resample(self, interval: timedelta | str) -> "Kline":
+        if self.interval == interval or len(self) == 0:
+            return self.copy()
 
         if isinstance(interval, str) and interval.endswith("m"):
             interval = interval + "in"
@@ -217,351 +126,223 @@ class Kline:
             "close": "last",
             "volume": "sum",
         }
-        self.df = self.df.resample(interval).apply(logic).dropna()
+        df = self.df.resample(interval).apply(logic).dropna()
+        return self.from_df(self.symbol, df)
 
-    def save(self, path=None) -> None:
-        if self.interval != timedelta(minutes=5) and path is None:
-            raise ValueError("cannot save upsampled data to default location")
-
-        # write to tmp path and move it to location to make sure the file doesn't get corrupted if abnormaly exiting
-        tmpPath = NamedTemporaryFile(delete=False)
-        tmpPath.close()
-        self.df.to_parquet(tmpPath.name)
-        shutil.move(tmpPath.name, path or Kline.cache_file(self.symbol))
-
-        # dump meta data
-        meta = KlineMeta.load(self.symbol)
-        meta.update(self)
-        meta.save()
-
-    def update(
+    def update_bars(
         self,
-        cache_valid: timedelta | None = None,
-        spot: Spot | None = None,
-        save_if_updated: bool = True,
-    ) -> int:
-        # use market data builder if kline is empty or older than 30 days
-        if not len(self) or datetime.utcnow() - self[-1].open_time > timedelta(days=30):
-            try:
-                builer = BinanceMarketDataKlineBuilder(self.symbol)
-                self.df = builer.run(interval="5min")
-            except Exception as e:
-                print(f"error while downloading market data {self.symbol}\n{e}")
-                return 0
-
-        cache_valid = cache_valid or self.interval
-
-        start_time = self[-1].open_time
-        if datetime.utcnow() - start_time < cache_valid:
-            self.log.info(
-                "cache is valid, skipping update",
-                start_time=start_time.isoformat(),
-                cache_valid=str(cache_valid),
-            )
-            return 0
-
-        # update a previous, it my was a fraction candle not full
-        start_time -= self.interval * 2
-
-        try:
-            open_time, open, high, low, close, volume, weights = _binanace_historical_klines(self.symbol, self.interval_str, start_time, spot)
-            self.extend(open_time, open, high, low, close, volume)
-        except Exception as e:
-            self.log.warn("cache update exception", exception=str(e))
-            return 0, 0
-
-        self.log.info("cache updated", start_time=start_time.isoformat(), weight=weights[0])
-
-        if save_if_updated:
-            self.save()
-
-        return weights[0]
-
-    def find_closest_int_index(self, value: datetime | timedelta | str | int | float) -> int:
-        if isinstance(value, str):
-            if seconds := timeparse(value):
-                value = timedelta(seconds=seconds)
-            elif date_ := dateparser.parse(value, settings={"TIMEZONE": "utc", "RETURN_AS_TIMEZONE_AWARE": False}):
-                value = date_
-
-        if isinstance(value, timedelta):
-            value = self[-1].open_time - value
-
-        if isinstance(value, float):
-            value = pd.to_datetime(value, unit="ms")
-
-        if isinstance(value, date) and not isinstance(value, datetime):
-            # Convert date to datetime
-            value = datetime.combine(value, datetime.min.time())
-
-        if isinstance(value, datetime):
-            # Find the closest row to the specified datetime
-            value = int(self.df.index.get_indexer([value], method="nearest")[0])
-
-        if isinstance(value, int):
-            return value
-
-        raise ValueError("invalid value")
-
-    def _parse_time_delta(self, time_str: str) -> timedelta:
-        """
-        Helper function to parse strings like '1d', '3h' into timedelta objects.
-
-        Parameters:
-        - time_str: A string representing a time period (e.g., '1d', '3h').
-
-        Returns:
-        - A timedelta object representing the time delta.
-        """
-        unit = time_str[-1]  # Get the unit (e.g., 'd', 'h', 'm')
-        amount = int(time_str[:-1])  # Get the number part of the string
-        if unit == "d":
-            return timedelta(days=amount)
-        elif unit == "h":
-            return timedelta(hours=amount)
-        elif unit == "m":
-            return timedelta(minutes=amount)
-        elif unit == "M":  # mounth
-            return timedelta(weeks=4 * amount)
-        elif unit == "w":
-            return timedelta(weeks=amount)
-        elif unit == "y":
-            return timedelta(weeks=52 * amount)
-        else:
-            raise ValueError(f"Unrecognized time unit: {unit}")
-
-    def limit_by_loockback(self, lookback: timedelta | str | None, offset: timedelta | str | None = None):
-        """
-        Applies a time filter based on the lookback period and offset to limit the data.
-
-        Parameters:
-        - lookback: Time range to look back from the most recent data (e.g., '1d', '1w', '1m'). Defaults to first candle.
-        - offset: Time to offset from the most recent data (e.g., '1d', '3h'). Defaults to None.
-        """
-        if len(self) == 0:
-            return
-
-        # Get the current most recent time in the dataset
-        most_recent_time = self.df.index[-1]
-
-        # Parse lookback and offset into timedelta objects if they are strings
-        lookback_delta = self._parse_time_delta(lookback) if isinstance(lookback, str) else lookback
-        offset_delta = self._parse_time_delta(offset) if isinstance(offset, str) else offset
-
-        # Apply offset (if any) to the most recent time
-        if offset_delta is not None:
-            most_recent_time -= offset_delta
-
-        # Determine the start time by subtracting the lookback period from the (possibly offset) most recent time
-        if lookback_delta is not None:
-            start_time = most_recent_time - lookback_delta
-        else:
-            start_time = None  # If no lookback is provided, start at the beginning of the dataset
-
-        # Use the `limit` function to filter the DataFrame based on start and most recent times
-        self.limit_by_time(start=start_time, end=most_recent_time)
-
-    def limit_by_time(
-        self,
-        start: datetime | timedelta | str | int,
-        end: datetime | timedelta | str | int = None,
+        open_time: Union[datetime, str, Sequence],
+        open_price: Union[float, Sequence, None] = None,
+        high_price: Union[float, Sequence, None] = None,
+        low_price: Union[float, Sequence, None] = None,
+        close_price: Union[float, Sequence, None] = None,
+        volume: Union[float, Sequence, None] = None,
     ):
-        start_index = self.find_closest_int_index(start) if start is not None else 0
-        end_index = self.find_closest_int_index(end) if end is not None else len(self) - 1
-        self.df = self.df.iloc[start_index : end_index + 1]
+        # Normalize single values to lists
+        def normalize(x):
+            if x is None:
+                return None
+            return [x] if not isinstance(x, (list, tuple, pd.Series)) else list(x)
 
-    def append(
-        self,
-        open_time: datetime,
-        open_price: float,
-        high_price: float,
-        low_price: float,
-        close_price: float,
-        volume: float = 0,
-    ):
-        self.df.loc[open_time] = [
-            open_price,
-            high_price,
-            low_price,
-            close_price,
-            volume,
-        ]
+        open_time = pd.to_datetime(open_time, utc=True)
+        open_time = [open_time] if isinstance(open_time, pd.Timestamp) else list(open_time)
 
-    def extend(self, open_time, open_price, high_price, low_price, close_price, volume):
-        if not isinstance(open_price, list):
-            open_time, open_price, high_price, low_price, close_price, volume = (
-                [open_time],
-                [open_price],
-                [high_price],
-                [low_price],
-                [close_price],
-                [volume],
-            )
+        # Normalize all values
+        open_price = normalize(open_price)
+        high_price = normalize(high_price)
+        low_price = normalize(low_price)
+        close_price = normalize(close_price)
+        volume = normalize(volume)
 
-        if not open_time:
-            return
+        # Validate input lengths
+        n = len(open_time)
+        for name, val in [("open", open_price), ("high", high_price), ("low", low_price), ("close", close_price), ("volume", volume)]:
+            if val is not None and len(val) != n:
+                raise ValueError(f"{name}_price has length {len(val)} but expected {n}")
 
-        # self.log.info("extending kline", bars=len(open_time))
+        # Validate time continuity if multiple
+        if len(open_time) > 1:
+            expected_times = pd.date_range(start=open_time[0], periods=n, freq=self.interval)
+            if not all(expected_times == open_time):
+                raise ValueError("open_time values must be continuous and match self.interval")
 
-        # update bars that is already is in
-        while open_time:
-            index = self.find_closest_int_index(open_time[0])
-            if index >= len(self) or self[index].open_time != open_time[0]:
-                break
+        # Construct a new DataFrame
+        new_data = {
+            "open": open_price,
+            "high": high_price,
+            "low": low_price,
+            "close": close_price,
+            "volume": volume,
+        }
+        new_df = pd.DataFrame(new_data, index=open_time)
+        new_df = new_df.dropna(axis=1, how="all")  # Remove columns with only None
+        new_df.index.name = self.df.index.name
 
-            bar = Bar(self, index)
-            bar.open = open_price[0]
-            bar.high = high_price[0]
-            bar.low = low_price[0]
-            bar.close = close_price[0]
-            bar.volume = volume[0]
+        # Update existing, insert new
+        existing = self.df.index.intersection(new_df.index)
+        new = new_df.index.difference(self.df.index)
 
-            # remove it
-            open_time = open_time[1:]
-            open_price = open_price[1:]
-            high_price = high_price[1:]
-            low_price = low_price[1:]
-            close_price = close_price[1:]
-            volume = volume[1:]
+        if not existing.empty:
+            self.df.update(new_df.loc[existing])
+        if not new.empty:
+            self.df = pd.concat([self.df, new_df.loc[new]])
+            self.df = self.df.sort_index()
 
-        df1 = pd.DataFrame(
-            dict(
-                open=open_price,
-                high=high_price,
-                low=low_price,
-                close=close_price,
-                volume=volume,
-            ),
-            index=open_time,
-        )
-
-        self.df = pd.concat([self.df, df1])
+        # Invalidate the cached interval because the
+        # underlying data has changed. The next time .interval is accessed,
+        # it will be re-calculated from the new DataFrame.
+        self._interval = None
 
     def plot(self):
         plotter = Plotter()
         plotter.candlestick(self.df)
         plotter.show()
 
-    def __iter__(self):
-        return iter(Bar(self, 0))
-
     def __len__(self) -> int:
         return len(self.df)
 
-    def copy(self) -> "Kline":
-        other = Kline(self.symbol, interval=self.interval, load_cache=False)
-        other.df = self.df.copy()
-        return other
+    def _to_resolved_ts(self, val, index: pd.DatetimeIndex):
+        # fast, non-string paths
+        if val is None:
+            return None
+        elif isinstance(val, int):
+            return index[val]
+        elif isinstance(val, (datetime, pd.Timestamp)):
+            # Ensure the input datetime is timezone-aware for correct comparison
+            if val.tzinfo is None:
+                val = val.replace(tzinfo=timezone.utc)
+            pos = index.get_indexer([val], method="nearest")[0]
+            return index[pos]
 
-    def __getitem__(self, index) -> Bar | list[Bar]:
-        if isinstance(index, slice):
-            start = self.find_closest_int_index(index.start)
-            stop = self.find_closest_int_index(index.stop) if index.stop else index.stop
-            start, stop, step = slice(start, stop, index.step).indices(len(self))
-            return [Bar(self, index) for index in range(start, stop, step)]
+        elif isinstance(val, str):
+            val = val.strip()
+
+            # Your custom logic for relative offsets is good and fast.
+            # We can keep it or let dateparser handle it. Let's let dateparser do it
+            # to demonstrate its power, but know that your original logic is fine.
+
+            # Define settings for dateparser for consistency and accuracy
+            # This is CRITICAL for financial data.
+            parser_settings = {
+                "TIMEZONE": "UTC",
+                "RETURN_AS_TIMEZONE_AWARE": True,
+                "PREFER_DATES_FROM": "past",  # "Friday" means last Friday, not next
+            }
+
+            # The 'relative-time' logic for dateparser needs a base time.
+            # For strings like "2 weeks ago", the base is now.
+            # For strings like "2023-01-10", it's not needed.
+            if not self.df.empty:
+                parser_settings["RELATIVE_BASE"] = self.df.index[-1]
+
+            parsed_date = dateparser.parse(val, settings=parser_settings)
+
+            if parsed_date is None:
+                raise ValueError(f"Could not parse date string: '{val}'")
+
+            # Now that we have a definite datetime, find its position
+            pos = index.get_indexer([parsed_date], method="nearest")[0]
+            return index[pos]
+
         else:
-            return Bar(self, self.find_closest_int_index(index))
+            raise TypeError(f"Unsupported index type: {type(val)}")
+
+    def __getitem__(self, index: int | str | datetime | slice) -> Union["Bar", "Kline"]:
+        if isinstance(index, slice):
+            start = self._to_resolved_ts(index.start, self.df.index)
+            stop_raw = index.stop
+
+            # It handles "kline[start_date : '1w']"
+            if isinstance(stop_raw, str) and not stop_raw.startswith("-") and any(u in stop_raw for u in ["min", "h", "d", "w"]):
+                delta = pd.to_timedelta(stop_raw)
+                stop = start + delta
+            else:
+                # For all other cases use smart resolver
+                stop = self._to_resolved_ts(stop_raw, self.df.index)
+
+            df_slice = self.df.loc[start:stop]
+            return self.from_df(self.symbol, df_slice)
+        elif isinstance(index, (int, str, datetime, pd.Timestamp)):
+            # This path handles single-item lookups like kline[0] or kline["yesterday"]
+            ts = self._to_resolved_ts(index, self.df.index)
+            return Bar(self, ts)
+        else:
+            raise TypeError(f"Unsupported index type: {type(index)}")
+
+    def __iter__(self):
+        for ts in self.df.index:
+            yield Bar(self, ts)
 
 
 class LiveKline(Kline):
     def __init__(self, *arg, **kwargs) -> None:
+        """
+        Initializes the LiveKline object.
+
+        Note: This only sets up the object. Call start() to begin receiving live data.
+        """
         super().__init__(*arg, **kwargs)
-        self.update()
+
+        # Setup the websocket client but do not start it yet.
         self.ws_client = WebsocketClient(on_message=self.__kline_updater)
-        # self.ws_client.daemon = True
-        # self.ws_client.start()
 
-        self.ws_client.kline(self.symbol, self.interval_str)
-
+        # Setup for user-defined callbacks
         self.on_update = None
         self.on_new_bar = None
 
+        self.log.info("LiveKline initialized. Call start() to connect.")
+
+    def start(self):
+        """Connects to the websocket and starts receiving live kline data."""
+        if not self.ws_client.is_running():
+            self.log.info("Starting websocket client...")
+            self.ws_client.kline(self.symbol, self.interval_str)
+        else:
+            self.log.warning("Websocket client is already running.")
+
+    def stop(self):
+        """Stops the websocket connection."""
+        if self.ws_client.is_running():
+            self.log.info("Stopping websocket client...")
+            self.ws_client.stop()
+        else:
+            self.log.warning("Websocket client is not running.")
+
     def __kline_updater(self, _, msg):
-        msg = json.loads(msg)
+        try:
+            msg_data = json.loads(msg)
+            kline_data = msg_data.get("k")
 
-        if msg.get("k") is None:
-            return
+            if kline_data is None:
+                return  # Not a kline message, ignore.
 
-        prev_len = len(self)
-        self.extend(
-            open_time=datetime.utcfromtimestamp(msg["k"]["t"] / 1000),
-            open_price=float(msg["k"]["o"]),
-            high_price=float(msg["k"]["h"]),
-            low_price=float(msg["k"]["l"]),
-            close_price=float(msg["k"]["c"]),
-            volume=float(msg["k"]["v"]),
-        )
-        if self.on_update is not None:
-            self.on_update(self)
-        if self.on_new_bar is not None and len(self) != prev_len:
-            self.on_new_bar(self)
-
-
-def _binanace_historical_klines(
-    symbol: str, interval: str, start_time: datetime, spot: Spot = None
-) -> tuple[list, list, list, list, list, list, tuple[int, int]]:
-    spot = spot or Spot(show_limit_usage=True)
-    sleep_weight = 500
-
-    klines_start_time = int(start_time.timestamp() * 1000)
-    open_time, open, high, low, close, volume = [], [], [], [], [], []
-    while True:
-        response = spot.klines(symbol=symbol, interval=interval, startTime=klines_start_time, limit=1000)
-        usage = response["limit_usage"]
-        weight = int(usage["x-mbx-used-weight"])
-        weight1m = int(usage["x-mbx-used-weight-1m"])
-
-        if not response or not response["data"]:
-            break
-        for data in response["data"]:
-            open_time.append(data[0] / 1000.0)
-            open.append(float(data[1]))
-            high.append(float(data[2]))
-            low.append(float(data[3]))
-            close.append(float(data[4]))
-            volume.append(float(data[5]))
-
-        klines_start_time = int(open_time[-1] * 1000 + timeparse(interval) * 1000)
-
-        if weight > sleep_weight or weight1m > sleep_weight:
-            time.sleep(1)
-
-    open_time = list(map(lambda timestamp: datetime.utcfromtimestamp(timestamp), open_time))
-
-    return open_time, open, high, low, close, volume, (weight, weight1m)
-
-
-def _load_kline_worker(symbol, interval, meta_filter, kline_filter):
-    meta = KlineMeta.load(symbol)
-
-    if meta_filter is None and meta.default_filter() or meta_filter is not None and meta_filter(meta):
-        return
-
-    kline = Kline(symbol, interval)
-    if kline_filter is not None and kline_filter(kline):
-        return
-    return kline
-
-
-@filecache(24 * 60 * 60)
-def binance_all_trading_symbols(quote=None, filter_symbols=None):
-    spot = Spot()
-    info = spot.exchange_info()
-
-    symbols = info["symbols"]
-    symbols = list(filter(lambda symbol: symbol["status"] == "TRADING", symbols))
-    if quote:
-        symbols = list(filter(lambda symbol: symbol["quoteAsset"] == str(quote).upper(), symbols))
-
-    symbols = [symbol["symbol"] for symbol in symbols]
-
-    if filter_symbols:
-        filter_symbols = list(map(str.upper, filter_symbols))
-        symbols = list(
-            filter(
-                lambda symbol: symbol in filter_symbols or (symbol.removesuffix(quote) in filter_symbols),
-                symbols,
+            prev_len = len(self)
+            self.update_bars(
+                open_time=datetime.fromtimestamp(kline_data["t"] / 1000, timezone.utc),
+                open_price=float(kline_data["o"]),
+                high_price=float(kline_data["h"]),
+                low_price=float(kline_data["l"]),
+                close_price=float(kline_data["c"]),
+                volume=float(kline_data["v"]),
             )
-        )
 
-    return symbols
+            # --- Robust Callback Execution ---
+            # Call on_update for every message
+            if self.on_update:
+                try:
+                    self.on_update(self)
+                except Exception as e:
+                    self.log.error("Error in on_update callback", exc_info=e)
+
+            # Call on_new_bar only when a bar is finalized and a new one starts
+            if self.on_new_bar and len(self) != prev_len:
+                try:
+                    self.log.info("New bar detected", time=self.df.index[-1])
+                    self.on_new_bar(self)
+                except Exception as e:
+                    self.log.error("Error in on_new_bar callback", exc_info=e)
+
+        except (json.JSONDecodeError, KeyError) as e:
+            self.log.error("Failed to parse kline message", msg=msg, exc_info=e)
+        except Exception as e:
+            self.log.error("An unexpected error occurred in kline_updater", exc_info=e)
