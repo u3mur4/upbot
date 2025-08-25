@@ -142,7 +142,7 @@ class KlineRepository:
         save_if_updated: bool = True,
     ) -> str | None:
         # use market data builder if kline is empty or older than 14 days
-        if kline.empty or datetime.now(timezone.utc) - kline[-1].open_time > timedelta(days=14):
+        if not kline or datetime.now(timezone.utc) - kline[-1].open_time > timedelta(days=14):
             try:
                 builer = BinanceMarketDataKlineBuilder(kline.symbol)
                 kline.df = builer.run(kline.interval)
