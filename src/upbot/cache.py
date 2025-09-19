@@ -1,3 +1,4 @@
+from functools import cached_property, partial
 import hashlib
 import os
 import requests
@@ -6,10 +7,10 @@ import pandas as pd
 import shutil
 
 from pathlib import Path
+from typing import Callable
 from datetime import date, timedelta
-from multiprocessing.pool import ThreadPool
 
-from upbot.util import first_kline_date, timedelta_to_pandas_freq
+from upbot.util import timedelta_to_pandas_freq
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import tempfile
@@ -49,7 +50,6 @@ class HistoricalDataDownloader:
         except Exception as e:
             self.log.error("Failed to download data", url=url, exception=str(e))
             return None
-
 
     def _download_url_many(self, urls: list[str]) -> dict[str, Path | None]:
         results = {}
@@ -110,7 +110,6 @@ class HistoricalDataDownloader:
         self.log.info("Download process finished.")
         return final_results
 
-
     def _get_files_to_download(self) -> list[str]:
         """Identifies data and checksum files that are missing or invalid."""
         missing_urls = []
@@ -136,7 +135,7 @@ class HistoricalDataDownloader:
     def _is_checksum_valid(self, data_path: Path, checksum_path: Path) -> bool:
         """Checks if the checksum for a given data file is valid."""
         if not self.checksum:
-            return True # Checksumming is disabled, so it's always "valid"
+            return True  # Checksumming is disabled, so it's always "valid"
 
         try:
             with open(data_path, "rb") as f_data:
@@ -151,55 +150,111 @@ class HistoricalDataDownloader:
             return False
 
 
+def _list_monthly_s3_files(s3_prefix: str) -> list[str]:
+    """Queries the Binance S3 bucket and returns a sorted list of .zip filenames."""
+    S3_URL = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
+    try:
+        response = requests.get(S3_URL, params={"prefix": s3_prefix})
+        response.raise_for_status()
+        root = ET.fromstring(response.content)
+        filenames = [key.text.rsplit("/", 1)[-1] for key in root.findall("{*}Contents/{*}Key") if key.text and key.text.endswith(".zip")]
+        filenames.sort()
+        return filenames
+    except (requests.RequestException, ET.ParseError) as e:
+        # log this error
+        return []
 
-class BinanceMarketDataKlineBuilder:
-    BINANCE_MARKET_DATA_CACHE_DIR = "/mnt/data/other/binance-kline-history"
 
-    def __init__(self, symbol: str, checksum: bool = False) -> None:
-        self.symbol = symbol
+def _generate_daily_dates_for_current_month() -> list[date]:
+    """Generates a list of dates from the 1st of the current month until today."""
+    dates = []
+    now = date.today()
+    current = date(now.year, now.month, 1)
+    while current < now:
+        dates.append(current)
+        current += timedelta(days=1)
+    return dates
+
+
+def _run_build_pipeline(
+    monthly_urls: list[str], daily_urls: list[str], cache_dir: Path, checksum: bool, processing_func: Callable, target_interval: timedelta
+) -> pd.DataFrame:
+    """
+    Generic pipeline to download, process, and concatenate data.
+
+    - All monthly files must be present.
+    - Daily files are optional, but missing files must be a consecutive block at the end.
+    """
+    downloader = HistoricalDataDownloader(urls=monthly_urls + daily_urls, cache_dir=cache_dir, checksum=checksum)
+    download_results = downloader.run()
+
+    monthly_paths = [download_results.get(url) for url in monthly_urls]
+    daily_paths = [download_results.get(url) for url in daily_urls]
+
+    if any(path is None for path in monthly_paths):
+        return pd.DataFrame()
+
+    # Check if missing daily files are only at the end
+    first_none_after_file = any(path is None and any(p is not None for p in daily_paths[i + 1 :]) for i, path in enumerate(daily_paths))
+    if first_none_after_file:
+        daily_paths = []  # ignore all daily files
+    else:
+        # keep daily files up to last non-None
+        last_valid = max((i for i, p in enumerate(daily_paths) if p is not None), default=-1) + 1
+        daily_paths = daily_paths[:last_valid]
+
+    valid_paths = [p for p in monthly_paths + daily_paths if p is not None]
+    if not valid_paths:
+        return pd.DataFrame()
+
+    with ThreadPoolExecutor() as executor:
+        func = partial(processing_func, interval=target_interval)
+        results = list(executor.map(func, valid_paths))
+
+    return pd.concat(results, sort=False) if results else pd.DataFrame()
+
+
+class KlineBuilder:
+    """Builds Kline data. Always downloads 1s source data and resamples."""
+
+    BASE_URL = "https://data.binance.vision/data/spot"
+    CACHE_ROOT = Path("/mnt/data/other/binance-history")
+    SOURCE_INTERVAL = "1s"  # Design decision: This is now a constant.
+
+    def __init__(self, symbol: str, cache_root: str = None, checksum: bool = True):
+        self.symbol = symbol.upper()
+        self.cache_dir = Path(cache_root or self.CACHE_ROOT) / "klines" / self.symbol
         self.checksum = checksum
 
-    @property
-    def monthly_files(self) -> list[str]:
-        file_names = []
-        current = first_kline_date(self.symbol, "1s").date()
-        now = date.today()
-        while current < now and (current.year != now.year or current.month != now.month):
-            file_name = f"{self.symbol}-1s-{current.year}-{current.month:02d}.zip"
-            file_names.append(file_name)
-            current = date(current.year + int(current.month / 12), ((current.month % 12) + 1), 1)
+    @cached_property
+    def monthly_urls(self) -> list[str]:
+        monthly_urls = []
+        s3_prefix = f"monthly/klines/{self.symbol}/{self.SOURCE_INTERVAL}/"
+        monthly_filenames = _list_monthly_s3_files(s3_prefix)
+        for fname in monthly_filenames:
+            monthly_urls.append(f"{self.BASE_URL}/monthly/klines/{self.symbol}/{self.SOURCE_INTERVAL}/{fname}")
+        return monthly_urls
 
-        return file_names
+    @cached_property
+    def daily_urls(self) -> list[str]:
+        daily_urls = []
+        for d in _generate_daily_dates_for_current_month():
+            filename = f"{self.symbol}-{self.SOURCE_INTERVAL}-{d.year}-{d.month:02d}-{d.day:02d}.zip"
+            daily_urls.append(f"{self.BASE_URL}/daily/klines/{self.symbol}/{self.SOURCE_INTERVAL}/{filename}")
+        return daily_urls
 
-    @property
-    def daily_files(self) -> list[str]:
-        file_names = []
-        now = date.today()
-        current = date(now.year, now.month, day=1)
-        first = first_kline_date(self.symbol, "1s").date()
-        if first > current:
-            current = first
-        while current < now:
-            file_name = f"{self.symbol}-1s-{current.year}-{current.month:02d}-{current.day:02d}.zip"
-            file_names.append(file_name)
-            current += timedelta(days=1)
+    def run(self, target_interval: timedelta) -> pd.DataFrame:
+        """Downloads 1s data and resamples to the target interval."""
+        return _run_build_pipeline(
+            monthly_urls=self.monthly_urls,
+            daily_urls=self.daily_urls,
+            cache_dir=self.cache_dir,
+            checksum=self.checksum,
+            processing_func=self._process_file,
+            target_interval=target_interval,
+        )
 
-        return file_names
-
-    @property
-    def urls(self) -> list[str]:
-        url_paths = []
-        for file_name in self.monthly_files:
-            url = f"https://data.binance.vision/data/spot/monthly/klines/{self.symbol}/1s/{file_name}"
-            url_paths.append(url)
-        for file_name in self.daily_files:
-            url = f"https://data.binance.vision/data/spot/daily/klines/{self.symbol}/1s/{file_name}"
-            url_paths.append(url)
-        return url_paths
-
-    def _load_df(self, params) -> pd.DataFrame:
-        file_path, interval = params[0], params[1]
-
+    def _process_file(self, file_path: Path, interval: timedelta) -> pd.DataFrame:
         df = pd.read_csv(file_path, header=None, usecols=[0, 1, 2, 3, 4, 5])
         df.rename(columns={0: "date", 1: "open", 2: "high", 3: "low", 4: "close", 5: "volume"}, inplace=True)
         # Note: The timestamp for SPOT Data from January 1st 2025 onwards will be in microseconds.
@@ -208,123 +263,50 @@ class BinanceMarketDataKlineBuilder:
         else:
             df["date"] = pd.to_datetime(df["date"], unit="ms")
         df.set_index("date", inplace=True)
-        df = df.resample(timedelta_to_pandas_freq(interval)).aggregate({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
+        if interval is not None:
+            df = df.resample(timedelta_to_pandas_freq(interval)).aggregate({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
         return df
 
-    def _load_all_files(self, files: list[str], interval: timedelta):
-        params = zip(files, len(files) * [interval])
-        results = ThreadPool().imap(self._load_df, params)
-        return pd.concat(results, sort=False)
 
-    def run(self, interval: timedelta):
-        downloader = HistoricalDataDownloader(
-            self.symbol, self.urls, BinanceMarketDataKlineBuilder.BINANCE_MARKET_DATA_CACHE_DIR, checksum=self.checksum
-        )
-        files = downloader.run()
-        return self._load_all_files(files, interval)
+class AggTradeBuilder:
+    BASE_URL = "https://data.binance.vision/data/spot"
+    CACHE_ROOT = Path("/mnt/data/other/binance-history")
 
-
-class BinanceMarketDataAggTradeBuilder:
-    BINANCE_MARKET_DATA_CACHE_DIR = "/mnt/data/other/binance-agg-trade-history"
-
-    # Use a class-level constant for the S3 bucket URL.
-    _BASE_URL = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
-
-    def __init__(self, symbol: str, checksum: bool = False) -> None:
-        self.symbol = symbol
+    def __init__(self, symbol: str, cache_root: str = None, checksum: bool = True):
+        self.symbol = symbol.upper()
+        self.cache_dir = Path(cache_root or self.CACHE_ROOT) / "aggTrades" / self.symbol
         self.checksum = checksum
 
-    @property
-    def monthly_files(self) -> list[str]:
-        """
-        Fetches the list of monthly aggTrades .zip files for the symbol
-        by querying the S3 bucket index.
+    @cached_property
+    def monthly_urls(self) -> list[str]:
+        monthly_urls = []
+        s3_prefix = f"monthly/aggTrades/{self.symbol}/"
+        monthly_filenames = _list_monthly_s3_files(s3_prefix)
+        for fname in monthly_filenames:
+            monthly_urls.append(f"{self.BASE_URL}/monthly/aggTrades/{self.symbol}/{fname}")
+        return monthly_urls
 
-        This operation makes a single network request and is cached after the
-        first access.
+    @cached_property
+    def daily_urls(self) -> list[str]:
+        daily_urls = []
+        for d in _generate_daily_dates_for_current_month():
+            filename = f"{self.symbol}-aggTrades-{d.year}-{d.month:02d}-{d.day:02d}.zip"
+            daily_urls.append(f"{self.BASE_URL}/daily/aggTrades/{self.symbol}/{filename}")
 
-        Returns:
-            A list of file names (e.g., ['LINKUSDT-aggTrades-2019-01.zip', ...])
-            or an empty list if the request fails or no files are found.
-        """
-        # 1. Construct the request parameters
-        # The prefix defines the 'directory' in the S3 bucket to list.
-        prefix = f"data/spot/monthly/aggTrades/{self.symbol}/"
-        params = {"delimiter": "/", "prefix": prefix}
+        return daily_urls
 
-        file_names = []
-        try:
-            # 2. Make the HTTP GET request to the S3 bucket URL
-            response = requests.get(self._BASE_URL, params=params)
+    def run(self, target_interval: timedelta) -> pd.DataFrame:
+        """Downloads aggTrades and optionally resamples them."""
+        return _run_build_pipeline(
+            monthly_urls=self.monthly_urls,
+            daily_urls=self.daily_urls,
+            cache_dir=self.cache_dir,
+            checksum=self.checksum,
+            processing_func=self._process_file,
+            target_interval=target_interval,
+        )
 
-            # Raise an exception for bad status codes (4xx or 5xx)
-            response.raise_for_status()
-
-            # 3. Parse the XML response
-            # Use response.content for robust encoding handling
-            root = ET.fromstring(response.content)
-
-            # 4. Find all <Key> elements and extract the file names
-            # The S3 response may include a namespace, which ElementTree requires.
-            # A common one is 'http://s3.amazonaws.com/doc/2006-03-01/'.
-            # We will search for tags ignoring the namespace for simplicity and robustness.
-            for contents in root.findall("{*}Contents"):
-                key_element = contents.find("{*}Key")
-                if key_element is not None and key_element.text:
-                    key_text = key_element.text
-                    # We only want the .zip files, not the .CHECKSUM files
-                    if key_text.endswith(".zip"):
-                        # The key is the full path, so we split by '/' and take the last part
-                        filename = key_text.rsplit("/", 1)[-1]
-                        file_names.append(filename)
-
-        except requests.RequestException as e:
-            # log.error(f"Failed to fetch file list for {self.symbol}: {e}")
-            # Return an empty list to indicate failure
-            return []
-        except ET.ParseError as e:
-            # log.error(f"Failed to parse XML response for {self.symbol}. Response text: {response.text[:500]}... Error: {e}")
-            return []
-
-        # The files are often not sorted in the XML response, so we sort them.
-        file_names.sort()
-        return file_names
-
-    @property
-    def daily_files(self) -> list[str]:
-        file_names = []
-        now = date.today()
-        current = date(now.year, now.month, day=1)
-        first = first_kline_date(self.symbol, "1s").date()
-        if first > current:
-            current = first
-        while current < now:
-            file_name = f"{self.symbol}-aggTrades-{current.year}-{current.month:02d}-{current.day:02d}.zip"
-            file_names.append(file_name)
-            current += timedelta(days=1)
-
-        return file_names
-
-    def _url_is_valid(self, url: str) -> bool:
-        r = requests.head(url)
-        return r.status_code == 200
-
-    def get_monthly_file_url(self, file_name: str) -> str:
-        return f"https://data.binance.vision/data/spot/monthly/aggTrades/{self.symbol}/{file_name}"
-
-    def get_daily_file_url(self, file_name: str) -> str:
-        return f"https://data.binance.vision/data/spot/daily/aggTrades/{self.symbol}/{file_name}"
-
-    @property
-    def urls(self) -> list[str]:
-        url_paths = []
-        for file_name in self.monthly_files:
-            url_paths.append(self.get_monthly_file_url(file_name))
-        for file_name in self.daily_files:
-            url_paths.append(self.get_daily_file_url(file_name))
-        return url_paths
-
-    def _load_df(self, path: str, interval: str = None) -> pd.DataFrame:
+    def _process_file(self, path: str, interval: timedelta) -> pd.DataFrame:
         with zipfile.ZipFile(path, "r") as z:
             # Assuming the first file in the zip is the one to read
             file_name = z.namelist()[0]
@@ -344,36 +326,13 @@ class BinanceMarketDataAggTradeBuilder:
                     },
                     inplace=True,
                 )
-                # df["cum_vol"] = cumcustom(df["quantity"].to_numpy(), df["maker"].to_numpy())
-                # df["cum_vol_btc"] = cumcustom(df["quantity"].to_numpy() * df["price"].to_numpy(), df["maker"].to_numpy())
                 # Note: The timestamp for SPOT Data from January 1st 2025 onwards will be in microseconds.
                 if df["timestamp"].astype(str).str.len().value_counts().idxmax() == 16:
                     df["timestamp"] = pd.to_datetime(df["timestamp"], unit="us")
                 else:
                     df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms")
-                # df.set_index("timestamp", inplace=True)
+                df.set_index("timestamp", inplace=True)
 
                 if interval is not None:
-                    df = df.resample(interval).apply({"price": "mean", "quantity": "sum", "cum_vol": "last", "cum_vol_btc": "last"})
+                    df = df.resample(timedelta_to_pandas_freq(interval)).apply({"price": "mean", "quantity": "sum", "cum_vol": "last", "cum_vol_btc": "last"})
                 return df
-
-    def _load_all_files(self, files: list[str], interval: str):
-        results = ThreadPool().imap(self._load_df, files)
-        return pd.concat(results, ignore_index=True, sort=False)
-
-    def get_files(self):
-        downloader = HistoricalDataDownloader(
-            self.symbol,
-            self.urls,
-            BinanceMarketDataAggTradeBuilder.BINANCE_MARKET_DATA_CACHE_DIR,
-            checksum=self.checksum,
-        )
-        return downloader.run()
-
-    def run_yields(self, interval="1min"):
-        for file in self.get_files():
-            yield (file, self._load_df(file, interval=interval))
-
-    def run(self, interval="1min"):
-        df = self._load_all_files(self.get_files(), interval)
-        return df
