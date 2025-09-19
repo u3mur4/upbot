@@ -1,111 +1,155 @@
 import hashlib
-import itertools
 import os
 import requests
-import glob
+import structlog
 import pandas as pd
+import shutil
 
-# from numba import njit
 from pathlib import Path
 from datetime import date, timedelta
 from multiprocessing.pool import ThreadPool
 
 from upbot.util import first_kline_date, timedelta_to_pandas_freq
 import zipfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import tempfile
 import xml.etree.ElementTree as ET
 
 
-class _BinanceHistoricalDataDownloader:
-    def __init__(self, symbol: str, urls: list[str], cache_dir: str, checksum: bool = False) -> None:
-        self.symbol = symbol
+class HistoricalDataDownloader:
+    def __init__(self, urls: list[str], cache_dir: str | Path, checksum: bool = True) -> None:
         self.urls = urls
         self.checksum = checksum
+        self.output_dir = Path(cache_dir)
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.log = structlog.get_logger(module="HistoricalDataDownloader")
 
-        path = Path(os.path.join(cache_dir, symbol))
-        path.mkdir(parents=True, exist_ok=True)
-        self.output_dir = path
+    def checksum_url(self, url) -> str:
+        return f"{url}.CHECKSUM"
 
-    @property
-    def checksum_urls(self) -> list[str]:
-        return [f"{url}.CHECKSUM" for url in self.urls] if self.checksum else []
-
-    def url_to_save_path(self, url: str) -> str:
+    def url_to_save_path(self, url: str) -> Path:
         file_name = os.path.basename(url)
-        return os.path.join(self.output_dir, file_name)
+        return self.output_dir.joinpath(file_name)
 
-    def _download_file(self, url):
+    def _download_url(self, url: str) -> Path | None:
         save_path = self.url_to_save_path(url)
-        if os.path.exists(save_path):
-            return f"CACHE: {url}"
+        if save_path.exists():
+            return save_path
 
         try:
             r = requests.get(url)
             if r.status_code != 200:
-                return f"STATUS_CODE[{r.status_code}]: {url}"
-            with open(save_path, "wb") as f:
-                f.write(r.content)
-            return f"DOWNLOAD: {url}"
+                self.log.error("Failed to download data", url=url, status_code=r.status_code)
+                return None
+            with tempfile.NamedTemporaryFile(delete=False) as tmp_file:
+                tmp_file.write(r.content)
+                tmp_file_path = tmp_file.name
+            shutil.move(tmp_file_path, save_path)
+            return save_path
         except Exception as e:
-            return f"EXCEPTION: {url}\n{e}"
+            self.log.error("Failed to download data", url=url, exception=str(e))
+            return None
 
-    def missing_files(self) -> list[str]:
-        missing_urls = []
-        for url in self.urls:
-            save_path = self.url_to_save_path(url)
-            if not os.path.exists(save_path):
-                missing_urls.append(url)
-            elif not self.is_valid_checksum(save_path):
-                missing_urls.append(url)
 
-        return missing_urls
-
-    def is_valid_checksum(self, save_path: str) -> bool:
-        if self.checksum:
-            with open(save_path, "rb") as f:
-                calculated_hash = hashlib.sha256(f.read()).hexdigest()
-            with open(f"{save_path}.CHECKSUM", "rb") as f:
-                line = f.read().decode()
-                checksum_hash = line.split()[0]
-                return checksum_hash != calculated_hash
-        else:
-            return True
-
-    def _download(self, urls: list[str]):
-        return ThreadPool().imap(self._download_file, urls)
-
-    def _delete_checksum_files(self):
-        for checksum_file in glob.glob(os.path.join(self.output_dir, "*.CHECKSUM")):
-            os.remove(checksum_file)
+    def _download_url_many(self, urls: list[str]) -> dict[str, Path | None]:
+        results = {}
+        with ThreadPoolExecutor() as executor:
+            future_to_url = {executor.submit(self._download_url, url): url for url in urls}
+            for future in as_completed(future_to_url):
+                url = future_to_url[future]
+                try:
+                    results[url] = future.result()
+                except Exception as exc:
+                    self.log.error(f"Error downloading {url}: {exc}")
+                    results[url] = None
+        return results
 
     def _delete_old_daily_files(self):
         now = date.today()
-        for data_file in glob.glob(os.path.join(self.output_dir, "*.zip")):
-            parts = data_file.split("-")
-            month_or_year = int(parts[-2])
-            if month_or_year >= 1 and month_or_year <= 12 and month_or_year != now.month:
-                print("delete old daily file:", data_file)
-                os.remove(data_file)
-                # os.remove(checksum_file)
+        for data_file in self.output_dir.glob("*-*-*.zip"):
+            try:
+                parts = data_file.name.split("-")
+                year = int(parts[-3])
+                month = int(parts[-2])
+                if year != now.year or month != now.month:
+                    self.log.info("Deleting old daily file", file=str(data_file))
+                    data_file.unlink()
+            except (ValueError, IndexError):
+                continue
 
-    def run(self) -> list[str]:
-        self._delete_checksum_files()
+    def run(self) -> dict[str, Path | None]:
+        """
+        Downloads and validates all required files.
+
+        Returns:
+            A dictionary mapping each original data URL to its valid local Path,
+            or None if the download or checksum validation failed.
+        """
+        self.log.info("Starting download process...")
         self._delete_old_daily_files()
-        urls = self.missing_files()
-        retry = 1
-        for _ in range(retry):
-            for result in itertools.chain(self._download(self.checksum_urls), self._download(urls)):
-                print(result)
-            urls = self.missing_files()
-            if not urls:
-                break
 
-        # could not download some files
-        if urls:
-            first_index = self.urls.index(urls[0])
-            # return only the files that were downloaded
-            return list(map(self.url_to_save_path, self.urls[:first_index]))
+        # 1. Determine all files that need to be downloaded
+        urls_to_download = self._get_files_to_download()
 
-        return list(map(self.url_to_save_path, self.urls))
+        # 2. Download all missing files (data and checksums) in one batch
+        self.log.info("Downloading missing files", count=len(urls_to_download))
+        self._download_url_many(urls_to_download)
+
+        # 3. Validate and build the final results
+        final_results = {}
+        for data_url in self.urls:
+            data_path = self.url_to_save_path(data_url)
+            checksum_url = self.checksum_url(data_url)
+            checksum_path = self.url_to_save_path(checksum_url)
+            if data_path.exists() and self._is_checksum_valid(data_path, checksum_path):
+                final_results[data_url] = data_path
+            else:
+                final_results[data_url] = None
+                self.log.warn("Validation failed for file", url=data_url)
+
+        self.log.info("Download process finished.")
+        return final_results
+
+
+    def _get_files_to_download(self) -> list[str]:
+        """Identifies data and checksum files that are missing or invalid."""
+        missing_urls = []
+        for data_url in self.urls:
+            data_path = self.url_to_save_path(data_url)
+            checksum_url = self.checksum_url(data_url)
+            checksum_path = self.url_to_save_path(checksum_url)
+
+            # Check if data file or its checksum is missing, or if checksum is invalid
+            if not data_path.exists() or (self.checksum and not checksum_path.exists()):
+                missing_urls.append(data_url)
+                if self.checksum:
+                    missing_urls.append(checksum_url)
+            elif self.checksum and not self._is_checksum_valid(data_path, checksum_path):
+                # If checksum is invalid, we need to re-download both data and checksum
+                self.log.warn("Invalid checksum, scheduling for re-download", file=data_path.name)
+                missing_urls.append(data_url)
+                missing_urls.append(checksum_url)
+
+        # Return unique list of URLs
+        return list(dict.fromkeys(missing_urls))
+
+    def _is_checksum_valid(self, data_path: Path, checksum_path: Path) -> bool:
+        """Checks if the checksum for a given data file is valid."""
+        if not self.checksum:
+            return True # Checksumming is disabled, so it's always "valid"
+
+        try:
+            with open(data_path, "rb") as f_data:
+                calculated_hash = hashlib.sha256(f_data.read()).hexdigest()
+
+            with open(checksum_path, "r") as f_checksum:
+                expected_hash = f_checksum.read().strip().split()[0]
+
+            return calculated_hash == expected_hash
+        except (IOError, IndexError) as e:
+            self.log.error("Failed to validate checksum", path=str(data_path), error=str(e))
+            return False
+
 
 
 class BinanceMarketDataKlineBuilder:
@@ -173,25 +217,11 @@ class BinanceMarketDataKlineBuilder:
         return pd.concat(results, sort=False)
 
     def run(self, interval: timedelta):
-        downloader = _BinanceHistoricalDataDownloader(
+        downloader = HistoricalDataDownloader(
             self.symbol, self.urls, BinanceMarketDataKlineBuilder.BINANCE_MARKET_DATA_CACHE_DIR, checksum=self.checksum
         )
         files = downloader.run()
         return self._load_all_files(files, interval)
-
-
-# @njit
-def cumcustom(quantity, maker):
-    running_total = 0.0
-    total = []
-    for q, m in zip(quantity, maker):
-        #  On the opposite isBuyerMaker=false trade will qualify as BUY and highlight greenish.
-        if m:
-            running_total -= q
-        else:
-            running_total += q
-        total.append(running_total)
-    return total
 
 
 class BinanceMarketDataAggTradeBuilder:
@@ -332,7 +362,7 @@ class BinanceMarketDataAggTradeBuilder:
         return pd.concat(results, ignore_index=True, sort=False)
 
     def get_files(self):
-        downloader = _BinanceHistoricalDataDownloader(
+        downloader = HistoricalDataDownloader(
             self.symbol,
             self.urls,
             BinanceMarketDataAggTradeBuilder.BINANCE_MARKET_DATA_CACHE_DIR,
