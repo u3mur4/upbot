@@ -13,7 +13,7 @@ from binance.spot import Spot
 
 from typing import Iterator
 
-from upbot.util import user_cache_dir, interval_to_str
+from upbot.util import user_cache_dir, interval_to_str, SizedIterable
 from upbot.symbol_query import SymbolQuery
 from upbot.meta import KlineMeta
 from upbot.kline import Kline
@@ -200,24 +200,40 @@ class KlineManager:
             self.log.error("Failed to load kline", symbol=symbol, exception=str(e))
             return None
 
-    def load_kline_many(self, symbols: SymbolQuery | str | list[str] = None) -> Iterator[Kline]:
+    def load_kline_many(self, symbols: SymbolQuery | str | list[str] = None) -> SizedIterable:
+        """
+        Loads multiple Kline objects concurrently and returns a SizedIterable.
+        """
         if symbols is None:
             symbols = self.get_cached_symbols()
 
         if not isinstance(symbols, SymbolQuery):
             symbols = SymbolQuery(symbols if isinstance(symbols, list) else [symbols])
 
-        with ThreadPoolExecutor() as executor:
-            future_to_symbol = {executor.submit(self.load_kline, symbol): symbol for symbol in symbols}
+        # We need a concrete list of symbols to get the length and to submit to the executor.
+        # This is a small memory cost (list of strings) compared to a list of Kline objects.
+        symbols_list = list(symbols)
+        total_symbols = len(symbols_list)
 
-            for future in as_completed(future_to_symbol):
-                try:
-                    kline = future.result()
-                    if kline:
-                        yield kline
-                except Exception as exc:
-                    symbol = future_to_symbol.get(future, "unknown")
-                    self.log.error("Unhandled error in kline loading future", symbol=symbol, exception=str(exc))
+        def kline_generator() -> Iterator[Kline]:
+            """A generator function to be wrapped by SizedIterable."""
+            if not symbols_list:
+                return # Yield nothing if the list is empty
+
+            with ThreadPoolExecutor() as executor:
+                future_to_symbol = {executor.submit(self.load_kline, symbol): symbol for symbol in symbols_list}
+
+                for future in as_completed(future_to_symbol):
+                    try:
+                        kline = future.result()
+                        if kline:
+                            yield kline
+                    except Exception as exc:
+                        symbol = future_to_symbol.get(future, "unknown")
+                        self.log.error("Unhandled error in kline loading future", symbol=symbol, exception=str(exc))
+
+        # Wrap the generator in SizedIterable, providing the known length.
+        return SizedIterable(kline_generator(), total_symbols)
 
     def load_meta(self, symbol: str) -> KlineMeta:
         """Loads a single KlineMeta object for the given symbol."""
@@ -269,14 +285,12 @@ class KlineManager:
         # 3. Return a new, smaller SymbolQuery.
         return SymbolQuery(filtered_symbols)
 
-    def update_kline(self, klines: Kline | Iterable[Kline], progress=True, cache_valid: timedelta | None = None, save_if_updated: bool = True) -> str | None:
+    def update_kline(self, klines: Iterable[Kline], progress=True, cache_valid: timedelta | None = None, save_if_updated: bool = True) -> None:
         """Updates a single or multiple Kline objects."""
         if not isinstance(klines, Iterable) or isinstance(klines, (str, bytes)):
             klines = [klines]
 
-        klines = list(klines)  # Ensure klines is a list for iteration
-
-        pbar = tqdm.tqdm(klines, disable=not progress, total=len(klines))
+        pbar = tqdm.tqdm(klines, disable=not progress)
         for kline in pbar:
             pbar.set_description(f"Updating {kline.symbol}...")
             status = self.binance.update(kline, cache_valid)

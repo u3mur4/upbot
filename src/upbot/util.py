@@ -6,7 +6,7 @@ import time
 import tempfile
 import requests
 import pandas as pd
-
+from collections.abc import Iterable, Iterator
 from binance.spot import Spot
 from datetime import datetime, timedelta
 
@@ -190,3 +190,21 @@ def timedelta_to_pandas_freq(delta: timedelta) -> str:
         pass # Fall through to the error
 
     raise ValueError(f"Could not convert complex timedelta '{delta}' to a simple pandas frequency string.")
+
+class SizedIterable(Iterable):
+    """
+    A wrapper for an iterable that provides a __len__ method.
+    This allows iterators/generators to be used with progress bars
+    like tqdm without first converting them to a list.
+    """
+    def __init__(self, iterable: Iterable, length: int):
+        self._iterable = iterable
+        self._length = length
+
+    def __iter__(self) -> Iterator:
+        """Returns an iterator for the wrapped iterable."""
+        return iter(self._iterable)
+
+    def __len__(self) -> int:
+        """Returns the pre-defined length."""
+        return self._length
