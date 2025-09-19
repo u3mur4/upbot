@@ -17,7 +17,7 @@ from upbot.util import user_cache_dir, interval_to_str, SizedIterable
 from upbot.symbol_query import SymbolQuery
 from upbot.meta import KlineMeta
 from upbot.kline import Kline
-from upbot.cache import BinanceMarketDataKlineBuilder
+from upbot.cache import KlineBuilder
 from collections.abc import Iterable
 from enum import Enum, auto
 
@@ -110,7 +110,7 @@ class BinanceRepository:
         # use market data builder if kline is empty or older than 14 days
         if not kline or datetime.now(timezone.utc) - kline[-1].open_time > timedelta(days=14):
             try:
-                builer = BinanceMarketDataKlineBuilder(kline.symbol)
+                builer = KlineBuilder(kline.symbol)
                 kline.df = builer.run(kline.interval)
                 return UpdateStatus.FULL
             except Exception as e:
