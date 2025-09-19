@@ -1,9 +1,7 @@
 from __future__ import annotations
 from typing import Iterable, Iterator
 from upbot.util import coingecko_markets_by_marketcap, cmc_stablecoins, filecache
-from upbot.meta import KlineMeta
 from binance.spot import Spot
-
 
 class SymbolQuery:
     def __init__(self, symbols: list[str] = None):
@@ -83,15 +81,6 @@ class SymbolQuery:
         other_set = set(s.upper() for s in other)
         new_symbols = [s for s in self._symbols if s not in other_set]
         return SymbolQuery(new_symbols)
-
-    def meta_filter(self, min_bars=200, min_price=500, min_volume=100) -> "SymbolQuery":
-        # 1. Load all metadata in one fast, parallel operation.
-        all_metas = KlineMeta.load_many(self._symbols)
-
-        # 2. Filter the symbols in memory, which is extremely fast.
-        filtered_symbols = [symbol for symbol in self._symbols if not all_metas[symbol].filter_func(min_bars, min_price, min_volume)]
-
-        return SymbolQuery(filtered_symbols)
 
     def to_list(self) -> list[str]:
         return self._symbols.copy()
