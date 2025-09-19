@@ -23,16 +23,15 @@ class KlineMeta:
         return False
 
     def update(self, kline):
-        startbar = kline[-1] - timedelta(days=7)
-        sum_volume = 0.0
-        for bar in startbar:
-            sum_volume += bar.close * bar.volume
+        startbar = kline[kline[-1].open_time - timedelta(days=7)]
+        weekly_range = kline[startbar.open_time:]
+        sum_volume = (weekly_range.closes * weekly_range.volumes).sum()
 
         timediff = kline[-1].open_time - startbar.open_time
         days = timediff.days or 1
 
         self.no_of_bars = len(kline)
-        self.avg_volume = sum_volume / days
+        self.avg_volume = float(sum_volume / days)
         self.first_open_time = kline[0].open_time
         self.last_open_time = kline[-1].open_time
         self.last_price = kline[-1].close
