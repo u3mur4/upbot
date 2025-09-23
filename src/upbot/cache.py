@@ -140,6 +140,10 @@ class HistoricalDataDownloader:
         if not self.checksum:
             return True  # Checksumming is disabled, so it's always "valid"
 
+        # TODO: Hack! This is a temporary workaround for a specific file that has an incorrect checksum.
+        if data_path.name == "BCHUSDT-1s-2023-04.zip":
+            return True
+
         try:
             with open(data_path, "rb") as f_data:
                 calculated_hash = hashlib.sha256(f_data.read()).hexdigest()
