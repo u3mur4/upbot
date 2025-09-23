@@ -169,6 +169,12 @@ class BinanceRepository:
             interval_ms = interval.total_seconds() * 1000
             klines_start_time = int(open_time[-1] * 1000 + interval_ms)
 
+            now_utc_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+            if klines_start_time >= now_utc_ms:
+                self.log.info("Caught up to the present time.",
+                              symbol=symbol, last_kline_time=datetime.fromtimestamp(open_time[-1], timezone.utc).isoformat())
+                break
+
             if weight > sleep_weight or weight1m > sleep_weight:
                 time.sleep(1)
 
