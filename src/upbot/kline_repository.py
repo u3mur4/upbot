@@ -225,7 +225,7 @@ class KlineManager:
                 for future in as_completed(future_to_symbol):
                     try:
                         kline = future.result()
-                        if kline:
+                        if kline is not None:
                             yield kline
                     except Exception as exc:
                         symbol = future_to_symbol.get(future, "unknown")
