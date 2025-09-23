@@ -150,11 +150,12 @@ class BinanceRepository:
         klines_start_time = int(start_time.timestamp() * 1000)
         open_time, open, high, low, close, volume = [], [], [], [], [], []
         while True:
-            self.log.info("Fetching klines", symbol=symbol, interval=interval, start_time=klines_start_time)
-            response = self.spot_client.klines(symbol=symbol, interval=interval_to_str(interval), startTime=klines_start_time, limit=1000)
+            interval_str = interval_to_str(interval)
+            response = self.spot_client.klines(symbol=symbol, interval=interval_str, startTime=klines_start_time, limit=1000)
             usage = response["limit_usage"]
             weight = int(usage["x-mbx-used-weight"])
             weight1m = int(usage["x-mbx-used-weight-1m"])
+            self.log.debug("Fetching klines", symbol=symbol, interval=interval_str, start_time=start_time.isoformat(), weight=weight, weight1m=weight1m)
 
             if not response or not response["data"]:
                 break
@@ -171,7 +172,7 @@ class BinanceRepository:
 
             now_utc_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
             if klines_start_time >= now_utc_ms:
-                self.log.info("Caught up to the present time.",
+                self.log.debug("Caught up to the present time.",
                               symbol=symbol, last_kline_time=datetime.fromtimestamp(open_time[-1], timezone.utc).isoformat())
                 break
 
