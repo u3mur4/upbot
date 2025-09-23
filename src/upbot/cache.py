@@ -229,7 +229,7 @@ class KlineBuilder:
     @cached_property
     def monthly_urls(self) -> list[str]:
         monthly_urls = []
-        s3_prefix = f"monthly/klines/{self.symbol}/{self.SOURCE_INTERVAL}/"
+        s3_prefix = f"data/spot/monthly/klines/{self.symbol}/{self.SOURCE_INTERVAL}/"
         monthly_filenames = _list_monthly_s3_files(s3_prefix)
         for fname in monthly_filenames:
             monthly_urls.append(f"{self.BASE_URL}/monthly/klines/{self.symbol}/{self.SOURCE_INTERVAL}/{fname}")
@@ -259,9 +259,9 @@ class KlineBuilder:
         df.rename(columns={0: "date", 1: "open", 2: "high", 3: "low", 4: "close", 5: "volume"}, inplace=True)
         # Note: The timestamp for SPOT Data from January 1st 2025 onwards will be in microseconds.
         if df["date"].astype(str).str.len().value_counts().idxmax() == 16:
-            df["date"] = pd.to_datetime(df["date"], unit="us")
+            df["date"] = pd.to_datetime(df["date"], unit="us", utc=True)
         else:
-            df["date"] = pd.to_datetime(df["date"], unit="ms")
+            df["date"] = pd.to_datetime(df["date"], unit="ms", utc=True)
         df.set_index("date", inplace=True)
         if interval is not None:
             df = df.resample(timedelta_to_pandas_freq(interval)).aggregate({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
@@ -328,11 +328,13 @@ class AggTradeBuilder:
                 )
                 # Note: The timestamp for SPOT Data from January 1st 2025 onwards will be in microseconds.
                 if df["timestamp"].astype(str).str.len().value_counts().idxmax() == 16:
-                    df["timestamp"] = pd.to_datetime(df["timestamp"], unit="us")
+                    df["timestamp"] = pd.to_datetime(df["timestamp"], unit="us", utc=True)
                 else:
-                    df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms")
+                    df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms", utc=True)
                 df.set_index("timestamp", inplace=True)
 
                 if interval is not None:
                     df = df.resample(timedelta_to_pandas_freq(interval)).apply({"price": "mean", "quantity": "sum", "cum_vol": "last", "cum_vol_btc": "last"})
                 return df
+
+KlineBuilder("suiusdt").run(timedelta(minutes=5))
