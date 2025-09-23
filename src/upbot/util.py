@@ -57,14 +57,6 @@ def interval_to_str(interval: timedelta) -> str:
         return f"{days // 30}M"
 
 
-@cache
-def first_kline_date(symbol: str, interval: str, spot: Spot = None) -> datetime:
-    spot = spot or Spot()
-    response = spot.klines(symbol=symbol, interval=interval, startTime=0, limit=1)
-    open_time = response[0][0] / 1000.0
-    return datetime.fromtimestamp(open_time)
-
-
 def user_cache_dir(appname=None):
     """
     Return the user-specific cache directory path according to XDG Base Directory Specification.
