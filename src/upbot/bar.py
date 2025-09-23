@@ -1,6 +1,7 @@
 from __future__ import annotations
 import pandas as pd
 
+
 class Bar:
     def __init__(self, kline, timestamp: pd.Timestamp):
         self.kline = kline

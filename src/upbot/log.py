@@ -21,7 +21,7 @@ def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
     """
     if name is None:
         # Magic to get the name of the calling module
-        name = sys._getframe(1).f_globals.get('__name__', 'unknown')
+        name = sys._getframe(1).f_globals.get("__name__", "unknown")
     return structlog.get_logger(name)
 
 
@@ -58,7 +58,8 @@ def setup_logging():
 
     # Configure structlog to wrap the standard logger
     structlog.configure(
-        processors=shared_processors + [
+        processors=shared_processors
+        + [
             # This processor must be last, as it formats the event dict for the final renderer
             structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
         ],

@@ -18,6 +18,7 @@ import xml.etree.ElementTree as ET
 from upbot.util import timedelta_to_pandas_freq
 from upbot.log import get_logger
 
+
 class HistoricalDataDownloader:
     def __init__(self, urls: list[str], cache_dir: str | Path, checksum: bool = True) -> None:
         self.urls = urls
@@ -189,6 +190,7 @@ def _extract_year_month_from_url(url: str) -> str | None:
     match = re.search(r"(\d{4}-\d{2})\.zip$", url)
     return match.group(1) if match else None
 
+
 def _run_build_pipeline(
     monthly_urls: list[str], daily_urls: list[str], cache_dir: Path, checksum: bool, processing_func: Callable, target_interval: timedelta
 ) -> pd.DataFrame:
@@ -264,8 +266,8 @@ class KlineBuilder:
             return []
 
         # 3. Perform the date comparison.
-        last_monthly_period = pd.to_datetime(last_monthly_date_str).to_period('M')
-        required_period = (pd.Timestamp.now() - pd.DateOffset(months=1)).to_period('M')
+        last_monthly_period = pd.to_datetime(last_monthly_date_str).to_period("M")
+        required_period = (pd.Timestamp.now() - pd.DateOffset(months=1)).to_period("M")
 
         if last_monthly_period < required_period:
             # The data is stale. Do not include any daily files.

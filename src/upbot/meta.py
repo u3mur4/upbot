@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+
 @dataclass
 class KlineMeta:
     symbol: str
@@ -27,7 +28,7 @@ class KlineMeta:
             return
 
         startbar = kline[kline[-1].open_time - timedelta(days=7)]
-        weekly_range = kline[startbar.open_time:]
+        weekly_range = kline[startbar.open_time :]
         sum_volume = (weekly_range.closes * weekly_range.volumes).sum()
 
         timediff = kline[-1].open_time - startbar.open_time

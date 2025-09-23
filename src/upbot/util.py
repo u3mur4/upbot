@@ -88,36 +88,37 @@ def coingecko_markets_by_marketcap() -> list[dict]:
 
 @filecache(24 * 60 * 60)
 def cmc_get_by_category(category_id: str, api_key: str | None = None) -> list[str]:
-    api_key = os.environ.get('CMC_API_KEY', api_key)
+    api_key = os.environ.get("CMC_API_KEY", api_key)
     if not api_key:
         raise ValueError("Error: CMC_API_KEY environment variable not set.")
 
-    base_url = 'https://pro-api.coinmarketcap.com/v1/cryptocurrency/'
+    base_url = "https://pro-api.coinmarketcap.com/v1/cryptocurrency/"
     headers = {
-        'Accepts': 'application/json',
-        'X-CMC_PRO_API_KEY': api_key,
+        "Accepts": "application/json",
+        "X-CMC_PRO_API_KEY": api_key,
     }
     session = requests.Session()
     session.headers.update(headers)
 
     try:
-        category_url = base_url + 'category'
+        category_url = base_url + "category"
         parameters = {
-            'id': category_id,
+            "id": category_id,
             # 'limit': 100 # Set a high limit to get all coins in the category
         }
         response = session.get(category_url, params=parameters)
         response.raise_for_status()
         data = response.json()
 
-        coins = data['data']['coins']
+        coins = data["data"]["coins"]
 
         # Step 3: Extract the symbols from the list of coins
-        symbols = [coin['symbol'] for coin in coins]
+        symbols = [coin["symbol"] for coin in coins]
         return symbols
     except requests.exceptions.RequestException as e:
         print(f"Error fetching coins for category ID {category_id}: {e}")
         return []
+
 
 def cmc_stablecoins() -> list[str]:
     """
@@ -146,6 +147,7 @@ def cmc_stablecoins() -> list[str]:
     stablecoin_category_id = "6634dccba7b6f0637eec196a"
     return cmc_get_by_category(stablecoin_category_id)
 
+
 def cmc_rehypothecated() -> list[str]:
     """
     Fetches the list of rehypothecated assets (Wrapped, Staked, and Restaked) from CoinMarketCap.
@@ -167,6 +169,7 @@ def cmc_rehypothecated() -> list[str]:
     """
     rehypothecated_category_id = "663dd07040575e0870396c23"
     return cmc_get_by_category(rehypothecated_category_id)
+
 
 def timedelta_to_pandas_freq(delta: timedelta) -> str:
     """
@@ -191,16 +194,16 @@ def timedelta_to_pandas_freq(delta: timedelta) -> str:
         raise ValueError("Timedelta cannot be zero")
 
     # Check for common, simple units first
-    if total_seconds % (60 * 60 * 24) == 0: # Days
+    if total_seconds % (60 * 60 * 24) == 0:  # Days
         days = int(total_seconds / (60 * 60 * 24))
         return f"{days}D"
-    if total_seconds % (60 * 60) == 0: # Hours
+    if total_seconds % (60 * 60) == 0:  # Hours
         hours = int(total_seconds / (60 * 60))
         return f"{hours}H"
-    if total_seconds % 60 == 0: # Minutes
+    if total_seconds % 60 == 0:  # Minutes
         minutes = int(total_seconds / 60)
         return f"{minutes}min"
-    if total_seconds < 60 and 60 % total_seconds == 0: # Seconds
+    if total_seconds < 60 and 60 % total_seconds == 0:  # Seconds
         return f"{int(total_seconds)}S"
 
     # For more complex or monthly/yearly frequencies, pandas can often infer
@@ -212,9 +215,10 @@ def timedelta_to_pandas_freq(delta: timedelta) -> str:
         if freq:
             return freq
     except ValueError:
-        pass # Fall through to the error
+        pass  # Fall through to the error
 
     raise ValueError(f"Could not convert complex timedelta '{delta}' to a simple pandas frequency string.")
+
 
 class SizedIterable(Iterable):
     """
@@ -222,6 +226,7 @@ class SizedIterable(Iterable):
     This allows iterators/generators to be used with progress bars
     like tqdm without first converting them to a list.
     """
+
     def __init__(self, iterable: Iterable, length: int):
         self._iterable = iterable
         self._length = length

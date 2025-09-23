@@ -3,6 +3,7 @@ from typing import Iterable, Iterator
 from upbot.util import coingecko_markets_by_marketcap, cmc_stablecoins, cmc_rehypothecated, filecache
 from binance.spot import Spot
 
+
 class SymbolQuery:
     def __init__(self, symbols: list[str] = None):
         symbols = symbols or []
@@ -161,7 +162,7 @@ class SymbolQuery:
             return "SymbolQuery([])"
 
         if num_symbols > 10:
-            sample = ', '.join(self._symbols[:5])
+            sample = ", ".join(self._symbols[:5])
             return f"SymbolQuery([{sample}, ...], total={num_symbols})"
         else:
             # For shorter lists, just show all symbols

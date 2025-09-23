@@ -172,8 +172,7 @@ class BinanceRepository:
 
             now_utc_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
             if klines_start_time >= now_utc_ms:
-                self.log.debug("Caught up to the present time.",
-                              symbol=symbol, last_kline_time=datetime.fromtimestamp(open_time[-1], timezone.utc).isoformat())
+                self.log.debug("Caught up to the present time.", symbol=symbol, last_kline_time=datetime.fromtimestamp(open_time[-1], timezone.utc).isoformat())
                 break
 
             if weight > sleep_weight or weight1m > sleep_weight:
@@ -226,7 +225,7 @@ class KlineManager:
         def kline_generator() -> Iterator[Kline]:
             """A generator function to be wrapped by SizedIterable."""
             if not symbols_list:
-                return # Yield nothing if the list is empty
+                return  # Yield nothing if the list is empty
 
             with ThreadPoolExecutor() as executor:
                 future_to_symbol = {executor.submit(self.load_kline, symbol): symbol for symbol in symbols_list}
