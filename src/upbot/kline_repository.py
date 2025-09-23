@@ -11,14 +11,13 @@ import pickle
 import pandas as pd
 from binance.spot import Spot
 
-from typing import Iterator
+from typing import Iterator, Iterable
 
 from upbot.util import user_cache_dir, interval_to_str, SizedIterable
 from upbot.symbol_query import SymbolQuery
 from upbot.meta import KlineMeta
 from upbot.kline import Kline
 from upbot.cache import KlineBuilder
-from collections.abc import Iterable
 from enum import Enum, auto
 
 
@@ -287,7 +286,7 @@ class KlineManager:
 
     def update_kline(self, klines: Iterable[Kline], progress=True, cache_valid: timedelta | None = None, save_if_updated: bool = True) -> None:
         """Updates a single or multiple Kline objects."""
-        if not isinstance(klines, Iterable) or isinstance(klines, (str, bytes)):
+        if not isinstance(klines, Iterable) or isinstance(klines, Kline) or isinstance(klines, (str, bytes)):
             klines = [klines]
 
         pbar = tqdm.tqdm(klines, disable=not progress)
