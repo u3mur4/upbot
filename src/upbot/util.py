@@ -81,13 +81,13 @@ def user_cache_dir(appname=None):
 
 
 @filecache(24 * 60 * 60)
-def coingecko_markets_by_marketcap() -> list[str]:
+def coingecko_markets_by_marketcap() -> list[dict]:
     params = {"vs_currency": "usd", "order": "market_cap_desc", "per_page": "100", "page": "1", "sparkline": "false"}
     return requests.get("https://api.coingecko.com/api/v3/coins/markets", params=params).json()
 
 
 @filecache(24 * 60 * 60)
-def cmc_get_by_category(category_id: str, api_key: str = None) -> list[str]:
+def cmc_get_by_category(category_id: str, api_key: str | None = None) -> list[str]:
     api_key = os.environ.get('CMC_API_KEY', api_key)
     if not api_key:
         raise ValueError("Error: CMC_API_KEY environment variable not set.")
@@ -171,7 +171,7 @@ def cmc_rehypothecated() -> list[str]:
 def timedelta_to_pandas_freq(delta: timedelta) -> str:
     """
     Converts a timedelta object to a pandas-compatible frequency string.
-    
+
     This is necessary because pandas resample() uses specific frequency
     aliases (like 'T' for minutes) that differ from common short-forms.
 

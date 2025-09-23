@@ -1,6 +1,5 @@
 import json
 import pandas as pd
-import structlog
 from typing import Union, Sequence
 from binance.websocket.spot.websocket_stream import (
     SpotWebsocketStreamClient as WebsocketClient,

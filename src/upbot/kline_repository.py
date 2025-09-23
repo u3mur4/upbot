@@ -26,8 +26,8 @@ from enum import Enum, auto
 class CacheRepository:
     DEFAULT_CACHE_DIR = Path(user_cache_dir("crypto")).joinpath("kline")
 
-    def __init__(self, cache_dir: Path | str = None):
-        self.cache_dir = cache_dir or self.DEFAULT_CACHE_DIR
+    def __init__(self, cache_dir: Path | str | None = None):
+        self.cache_dir = Path(cache_dir or self.DEFAULT_CACHE_DIR)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.log = get_logger("CacheRepository")
 
@@ -51,7 +51,7 @@ class CacheRepository:
             self.log.error("Failed to load kline", symbol=symbol, exc_info=True)
             return None
 
-    def save(self, kline: Kline, path: Path | str = None) -> None:
+    def save(self, kline: Kline, path: Path | str | None = None) -> None:
         if kline.interval != kline.BASE_INTERVAL and path is None:
             raise ValueError("cannot save resampled data to default location")
 
@@ -65,8 +65,8 @@ class CacheRepository:
 class MetaRepository:
     DEFAULT_META_DIR = Path(user_cache_dir("crypto")).joinpath("meta")
 
-    def __init__(self, meta_dir: Path | str = None):
-        self.meta_dir = meta_dir or self.DEFAULT_META_DIR
+    def __init__(self, meta_dir: Path | str | None = None):
+        self.meta_dir = Path(meta_dir or self.DEFAULT_META_DIR)
         self.meta_dir.mkdir(parents=True, exist_ok=True)
         self.log = get_logger("MetaRepository")
 
@@ -251,7 +251,7 @@ class KlineManager:
             self.log.error("Failed to load metadata", symbol=symbol, exception=str(e))
             return KlineMeta(symbol)
 
-    def load_meta_many(self, symbols: SymbolQuery | str | list[str] = None) -> dict[str, KlineMeta]:
+    def load_meta_many(self, symbols: SymbolQuery | str | list[str]) -> dict[str, KlineMeta]:
         if not isinstance(symbols, SymbolQuery):
             symbols = SymbolQuery(symbols if isinstance(symbols, list) else [symbols])
 
@@ -269,8 +269,8 @@ class KlineManager:
                     results[symbol] = future.result()
                 except Exception as exc:
                     # Log the error and create a default object so the program can continue
-                    self.log.error("Error loading metadata", symbol=symbol, exc_info=True)
-                    results[symbol] = KlineManager(symbol)
+                    self.log.error("Error loading metadata", symbol=symbol, exc=str(exc))
+                    results[symbol] = self.load_meta(symbol)
 
         return results
 
@@ -309,16 +309,16 @@ class KlineManager:
                 self.save(kline)
 
     def update_symbol(
-        self, symbols: SymbolQuery | str | list[str] = None, progress=True, cache_valid: timedelta | None = None, save_if_updated: bool = True
-    ) -> list[str]:
+        self, symbols: SymbolQuery | str | list[str] | None = None, progress=True, cache_valid: timedelta | None = None, save_if_updated: bool = True
+    ) -> None:
         """Updates multiple symbols' Kline objects."""
         if symbols is None:
             symbols = self.cache.get_cached_symbols()
 
         klines = self.load_kline_many(symbols)
-        return self.update_kline(klines, progress, cache_valid, save_if_updated)
+        self.update_kline(klines, progress, cache_valid, save_if_updated)
 
-    def save(self, kline: Kline, path: Path | str = None) -> None:
+    def save(self, kline: Kline, path: Path | str | None = None) -> None:
         """Saves a single Kline object to the cache."""
         try:
             # Save the kline data to the cache
@@ -331,7 +331,7 @@ class KlineManager:
             self.log.error("Failed to save kline", symbol=kline.symbol, exception=str(e))
             raise
 
-    def save_many(self, klines: list[Kline], path: Path | str = None) -> list[str]:
+    def save_many(self, klines: list[Kline], path: Path | str) -> list[str]:
         failed_symbols = []
         with ThreadPoolExecutor() as executor:
             future_to_symbol = {executor.submit(self.save, kline, path): kline.symbol for kline in klines}
