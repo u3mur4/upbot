@@ -23,6 +23,9 @@ class KlineMeta:
         return False
 
     def update(self, kline):
+        if kline.empty:
+            return
+
         startbar = kline[kline[-1].open_time - timedelta(days=7)]
         weekly_range = kline[startbar.open_time:]
         sum_volume = (weekly_range.closes * weekly_range.volumes).sum()
