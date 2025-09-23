@@ -146,6 +146,13 @@ class SymbolQuery:
         return f"SymbolQuery(count={len(self)})"
 
     def __str__(self) -> str:
-        if len(self) > 10:
+        num_symbols = len(self._symbols)
+        if num_symbols == 0:
+            return "SymbolQuery([])"
+
+        if num_symbols > 10:
             sample = ', '.join(self._symbols[:5])
-        return f"SymbolQuery([{sample}, ...], total={len(self)})"
+            return f"SymbolQuery([{sample}, ...], total={num_symbols})"
+        else:
+            # For shorter lists, just show all symbols
+            return f"SymbolQuery({self._symbols})"
