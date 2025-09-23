@@ -136,6 +136,16 @@ class SymbolQuery:
         # Simple concatenation; the __init__ will handle deduplication and ordering.
         return SymbolQuery(self._symbols + other._symbols)
 
+    def __sub__(self, other: "SymbolQuery") -> "SymbolQuery":
+        """
+        Returns the difference of two queries (symbols in self but not in other).
+        Usage: unique_symbols = query1 - query2
+        """
+        if not isinstance(other, SymbolQuery):
+            return NotImplemented
+
+        return self.difference(other._symbols)
+
     def __len__(self) -> int:
         return len(self._symbols)
 
