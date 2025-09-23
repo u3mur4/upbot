@@ -85,7 +85,40 @@ def coingecko_markets_by_marketcap() -> list[str]:
     params = {"vs_currency": "usd", "order": "market_cap_desc", "per_page": "100", "page": "1", "sparkline": "false"}
     return requests.get("https://api.coingecko.com/api/v3/coins/markets", params=params).json()
 
+
 @filecache(24 * 60 * 60)
+def cmc_get_by_category(category_id: str, api_key: str = None) -> list[str]:
+    api_key = os.environ.get('CMC_API_KEY', api_key)
+    if not api_key:
+        raise ValueError("Error: CMC_API_KEY environment variable not set.")
+
+    base_url = 'https://pro-api.coinmarketcap.com/v1/cryptocurrency/'
+    headers = {
+        'Accepts': 'application/json',
+        'X-CMC_PRO_API_KEY': api_key,
+    }
+    session = requests.Session()
+    session.headers.update(headers)
+
+    try:
+        category_url = base_url + 'category'
+        parameters = {
+            'id': category_id,
+            # 'limit': 100 # Set a high limit to get all coins in the category
+        }
+        response = session.get(category_url, params=parameters)
+        response.raise_for_status()
+        data = response.json()
+
+        coins = data['data']['coins']
+
+        # Step 3: Extract the symbols from the list of coins
+        symbols = [coin['symbol'] for coin in coins]
+        return symbols
+    except requests.exceptions.RequestException as e:
+        print(f"Error fetching coins for category ID {category_id}: {e}")
+        return []
+
 def cmc_stablecoins() -> list[str]:
     """
     Fetches the list of all fiat-backed stablecoin symbols from CoinMarketCap.
@@ -106,42 +139,34 @@ def cmc_stablecoins() -> list[str]:
         ConnectionError: If there is a network problem.
         Exception: For other API-related errors (e.g., invalid key, bad request).
     """
-    api_key = os.environ.get('CMC_API_KEY')
-    if not api_key:
-        raise ValueError("Error: CMC_API_KEY environment variable not set.")
-
-    base_url = 'https://pro-api.coinmarketcap.com/v1/cryptocurrency/'
-    headers = {
-        'Accepts': 'application/json',
-        'X-CMC_PRO_API_KEY': api_key,
-    }
-    session = requests.Session()
-    session.headers.update(headers)
 
     # curl -H "X-CMC_PRO_API_KEY: $CMC_API_KEY" -H "Accept: application/json" \
-    # -G "https://pro-api.coinmarketcap.com/v1/cryptocurrency/categories" \ 
-    # | jq '.data[] | select(.name == "Fiat Stablecoin")' 
+    # -G "https://pro-api.coinmarketcap.com/v1/cryptocurrency/categories" \
+    # | jq '.data[] | select(.name == "Fiat Stablecoin")'
     stablecoin_category_id = "6634dccba7b6f0637eec196a"
+    return cmc_get_by_category(stablecoin_category_id)
 
-    # Get all coins in that category using the found ID
-    try:
-        category_url = base_url + 'category'
-        parameters = {
-            'id': stablecoin_category_id,
-            # 'limit': 100 # Set a high limit to get all coins in the category
-        }
-        response = session.get(category_url, params=parameters)
-        response.raise_for_status()
-        data = response.json()
+def cmc_rehypothecated() -> list[str]:
+    """
+    Fetches the list of rehypothecated assets (Wrapped, Staked, and Restaked) from CoinMarketCap.
 
-        coins = data['data']['coins']
+    This function retrieves the symbols of rehypothecated assets by querying the
+    "Rehypothecated Assets" category on CoinMarketCap.
 
-        # Step 3: Extract the symbols from the list of coins
-        symbols = [coin['symbol'] for coin in coins]
-        return symbols
-    except requests.exceptions.RequestException as e:
-        print(f"Error fetching coins for category ID {stablecoin_category_id}: {e}")
-        return []
+    The CoinMarketCap API key must be available in the environment variable
+    'CMC_API_KEY'.
+
+    Returns:
+        list: A list of strings, where each string is a rehypothecated asset symbol.
+              Returns an empty list if the API key is not found or an error occurs.
+
+    Raises:
+        ValueError: If the API key environment variable is not set.
+        ConnectionError: If there is a network problem.
+        Exception: For other API-related errors (e.g., invalid key, bad request).
+    """
+    rehypothecated_category_id = "663dd07040575e0870396c23"
+    return cmc_get_by_category(rehypothecated_category_id)
 
 def timedelta_to_pandas_freq(delta: timedelta) -> str:
     """

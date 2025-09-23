@@ -1,6 +1,6 @@
 from __future__ import annotations
 from typing import Iterable, Iterator
-from upbot.util import coingecko_markets_by_marketcap, cmc_stablecoins, filecache
+from upbot.util import coingecko_markets_by_marketcap, cmc_stablecoins, cmc_rehypothecated, filecache
 from binance.spot import Spot
 
 class SymbolQuery:
@@ -94,6 +94,13 @@ class SymbolQuery:
         top_markets = coingecko_markets_by_marketcap()[:n]
         symbols = [market["symbol"] for market in top_markets]
         return cls(symbols)
+
+    @classmethod
+    def from_rehypothecated_bases(cls) -> "SymbolQuery":
+        """
+        Returns a query of rehypothecated assets (Wrapped, Staked, and Restaked).
+        """
+        return cls(cmc_rehypothecated())
 
     @classmethod
     @filecache(24 * 60 * 60)
