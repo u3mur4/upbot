@@ -100,27 +100,28 @@ class BinanceRepository:
     def __init__(self):
         self.log = get_logger("BinanceRepository")
         self.spot_client = Spot(show_limit_usage=True)
-        self.log = self.log.bind(client="BinanceRepository")
 
     def update(
         self,
         kline: Kline,
         cache_valid: timedelta | None = None,
     ) -> UpdateStatus | None:
+        log = self.log.bind(symbol=kline.symbol, interval=kline.interval)
+
         # use market data builder if kline is empty or older than 14 days
         if not kline or datetime.now(timezone.utc) - kline[-1].open_time > timedelta(days=14):
             try:
                 builer = KlineBuilder(kline.symbol)
                 kline.df = builer.run(kline.interval)
             except Exception as e:
-                self.log.error("Error while downloading market data", symbol=kline.symbol, exception=str(e))
+                log.error("Error while downloading market data", exception=str(e))
                 return UpdateStatus.ERROR
 
         cache_valid = cache_valid or kline.interval
 
         start_time = kline[-1].open_time
         if datetime.now(timezone.utc) - start_time < cache_valid:
-            self.log.info(
+            log.info(
                 "cache is valid, skipping update",
                 start_time=start_time.isoformat(),
                 cache_valid=str(cache_valid),
@@ -134,13 +135,13 @@ class BinanceRepository:
             open_time, open, high, low, close, volume, weights = self._fetch_historical_klines(kline.symbol, kline.interval, start_time)
             kline.update_bars(open_time, open, high, low, close, volume)
         except Exception as e:
-            self.log.warn("cache update exception", exception=str(e))
+            log.warn("cache update exception", exception=str(e))
             return UpdateStatus.ERROR
 
         if not weights:
             weights = (None, None)
 
-        self.log.info("cache updated", start_time=start_time.isoformat(), weight=weights[0])
+        log.info("cache updated", start_time=start_time.isoformat(), weight=weights[0])
         return UpdateStatus.OK
 
     def _fetch_historical_klines(self, symbol: str, interval: timedelta, start_time: datetime) -> tuple[list, list, list, list, list, list, tuple[int, int]]:
@@ -149,6 +150,7 @@ class BinanceRepository:
         klines_start_time = int(start_time.timestamp() * 1000)
         open_time, open, high, low, close, volume = [], [], [], [], [], []
         while True:
+            self.log.info("Fetching klines", symbol=symbol, interval=interval, start_time=klines_start_time)
             response = self.spot_client.klines(symbol=symbol, interval=interval_to_str(interval), startTime=klines_start_time, limit=1000)
             usage = response["limit_usage"]
             weight = int(usage["x-mbx-used-weight"])

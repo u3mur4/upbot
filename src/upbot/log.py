@@ -3,6 +3,7 @@ import os
 import sys
 import structlog
 
+
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
     """
     Returns a structlog logger instance.
@@ -22,6 +23,7 @@ def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
         # Magic to get the name of the calling module
         name = sys._getframe(1).f_globals.get('__name__', 'unknown')
     return structlog.get_logger(name)
+
 
 def setup_logging():
     """
@@ -89,6 +91,7 @@ def setup_logging():
     # Initial log to confirm configuration
     log = get_logger("upbot.log")
     log.info("Logging configured", level=log_level, format=log_format)
+
 
 SETUP = False
 if not SETUP:
