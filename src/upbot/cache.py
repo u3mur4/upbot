@@ -5,6 +5,7 @@ import requests
 import structlog
 import pandas as pd
 import shutil
+import re
 
 from pathlib import Path
 from typing import Callable
@@ -38,6 +39,8 @@ class HistoricalDataDownloader:
             return save_path
 
         try:
+            self.log.info("Downloading data", url=url, save_path=str(save_path))
+            # Use a temporary file to avoid partial writes
             r = requests.get(url)
             if r.status_code != 200:
                 self.log.error("Failed to download data", url=url, status_code=r.status_code)
@@ -176,6 +179,12 @@ def _generate_daily_dates_for_current_month() -> list[date]:
     return dates
 
 
+def _extract_year_month_from_url(url: str) -> str | None:
+    """Extracts 'YYYY-MM' from a URL string like '...-2023-05.zip'."""
+    # This regex is robust enough to find the year-month part at the end of a URL.
+    match = re.search(r"(\d{4}-\d{2})\.zip$", url)
+    return match.group(1) if match else None
+
 def _run_build_pipeline(
     monthly_urls: list[str], daily_urls: list[str], cache_dir: Path, checksum: bool, processing_func: Callable, target_interval: timedelta
 ) -> pd.DataFrame:
@@ -225,6 +234,7 @@ class KlineBuilder:
         self.symbol = symbol.upper()
         self.cache_dir = Path(cache_root or self.CACHE_ROOT) / "klines" / self.symbol
         self.checksum = checksum
+        self.log = structlog.get_logger(module="KlineBuilder")
 
     @cached_property
     def monthly_urls(self) -> list[str]:
@@ -237,10 +247,33 @@ class KlineBuilder:
 
     @cached_property
     def daily_urls(self) -> list[str]:
+        # 1. Check if there is any monthly data to begin with.
+        if not self.monthly_urls:
+            return []
+
+        # 2. Get the date from the last available monthly file.
+        last_monthly_url = self.monthly_urls[-1]
+        last_monthly_date_str = _extract_year_month_from_url(last_monthly_url)
+
+        if not last_monthly_date_str:
+            # Could not parse the date, safest to return nothing.
+            return []
+
+        # 3. Perform the date comparison.
+        last_monthly_period = pd.to_datetime(last_monthly_date_str).to_period('M')
+        required_period = (pd.Timestamp.now() - pd.DateOffset(months=1)).to_period('M')
+
+        if last_monthly_period < required_period:
+            # The data is stale. Do not include any daily files.
+            self.log.debug("Stale monthly data", last_monthly_period=last_monthly_period)
+            return []
+
+        # --- If the check passes, generate the daily URLs ---
         daily_urls = []
         for d in _generate_daily_dates_for_current_month():
             filename = f"{self.symbol}-{self.SOURCE_INTERVAL}-{d.year}-{d.month:02d}-{d.day:02d}.zip"
             daily_urls.append(f"{self.BASE_URL}/daily/klines/{self.symbol}/{self.SOURCE_INTERVAL}/{filename}")
+
         return daily_urls
 
     def run(self, target_interval: timedelta) -> pd.DataFrame:
