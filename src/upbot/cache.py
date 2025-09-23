@@ -2,21 +2,21 @@ from functools import cached_property, partial
 import hashlib
 import os
 import requests
-import structlog
 import pandas as pd
 import shutil
 import re
+import zipfile
 
 from pathlib import Path
 from typing import Callable
 from datetime import date, timedelta
 
-from upbot.util import timedelta_to_pandas_freq
-import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import tempfile
 import xml.etree.ElementTree as ET
 
+from upbot.util import timedelta_to_pandas_freq
+from upbot.log import get_logger
 
 class HistoricalDataDownloader:
     def __init__(self, urls: list[str], cache_dir: str | Path, checksum: bool = True) -> None:
@@ -24,7 +24,7 @@ class HistoricalDataDownloader:
         self.checksum = checksum
         self.output_dir = Path(cache_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        self.log = structlog.get_logger(module="HistoricalDataDownloader")
+        self.log = get_logger("HistoricalDataDownloader")
 
     def checksum_url(self, url) -> str:
         return f"{url}.CHECKSUM"
@@ -238,7 +238,7 @@ class KlineBuilder:
         self.symbol = symbol.upper()
         self.cache_dir = Path(cache_root or self.CACHE_ROOT) / "klines" / self.symbol
         self.checksum = checksum
-        self.log = structlog.get_logger(module="KlineBuilder")
+        self.log = get_logger("KlineBuilder").bind(symbol=self.symbol)
 
     @cached_property
     def monthly_urls(self) -> list[str]:
@@ -282,6 +282,7 @@ class KlineBuilder:
 
     def run(self, target_interval: timedelta) -> pd.DataFrame:
         """Downloads 1s data and resamples to the target interval."""
+        self.log.info("Starting Kline download", symbol=self.symbol, target_interval=target_interval)
         return _run_build_pipeline(
             monthly_urls=self.monthly_urls,
             daily_urls=self.daily_urls,

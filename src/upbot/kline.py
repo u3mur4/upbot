@@ -9,6 +9,7 @@ from datetime import timedelta, datetime, timezone
 from upbot.bar import Bar
 from upbot.util import interval_to_str, timedelta_to_pandas_freq
 from upbot.plot import Plotter
+from upbot.log import get_logger
 import dateparser
 from pandas.api.types import is_datetime64_any_dtype
 
@@ -33,7 +34,7 @@ class Kline:
         self.symbol = symbol.upper()
         # The cached interval starts as None. It will be computed later.
         self._interval: timedelta | None = None
-        self.log = structlog.get_logger(symbol=symbol, interval=self.interval_str)
+        self.log = get_logger("Kline").bind(symbol=symbol, interval=self.interval_str)
 
     @classmethod
     def from_df(cls, symbol: str, df: pd.DataFrame) -> "Kline":

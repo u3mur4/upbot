@@ -10,6 +10,7 @@ import time
 import pickle
 import pandas as pd
 from binance.spot import Spot
+from tqdm.contrib.logging import logging_redirect_tqdm
 
 from typing import Iterator, Iterable
 
@@ -18,6 +19,7 @@ from upbot.symbol_query import SymbolQuery
 from upbot.meta import KlineMeta
 from upbot.kline import Kline
 from upbot.cache import KlineBuilder
+from upbot.log import get_logger
 from enum import Enum, auto
 
 
@@ -27,7 +29,7 @@ class CacheRepository:
     def __init__(self, cache_dir: Path | str = None):
         self.cache_dir = cache_dir or self.DEFAULT_CACHE_DIR
         self.cache_dir.mkdir(parents=True, exist_ok=True)
-        self.log = structlog.get_logger(module="CacheRepository")
+        self.log = get_logger("CacheRepository")
 
     def get_cache_file(self, symbol: str) -> Path:
         return self.cache_dir.joinpath(f"{symbol.upper()}.parquet")
@@ -66,7 +68,7 @@ class MetaRepository:
     def __init__(self, meta_dir: Path | str = None):
         self.meta_dir = meta_dir or self.DEFAULT_META_DIR
         self.meta_dir.mkdir(parents=True, exist_ok=True)
-        self.log = structlog.get_logger(module="MetaRepository")
+        self.log = get_logger("MetaRepository")
 
     def get_meta_file(self, symbol: str) -> Path:
         return self.meta_dir.joinpath(f"{symbol.upper()}.pickle")
@@ -98,8 +100,9 @@ class UpdateStatus(Enum):
 
 class BinanceRepository:
     def __init__(self):
-        self.log = structlog.get_logger(module="BinanceRepository")
+        self.log = get_logger("BinanceRepository")
         self.spot_client = Spot(show_limit_usage=True)
+        self.log = self.log.bind(client="BinanceRepository")
 
     def update(
         self,
@@ -180,7 +183,7 @@ class KlineManager:
         self.cache = cache or CacheRepository()
         self.meta = meta or MetaRepository()
         self.binance = binance or BinanceRepository()
-        self.log = structlog.get_logger(module="KlineManager")
+        self.log = get_logger("KlineManager")
 
     @classmethod
     def from_config(cls) -> "KlineManager":
@@ -284,6 +287,7 @@ class KlineManager:
         # 3. Return a new, smaller SymbolQuery.
         return SymbolQuery(filtered_symbols)
 
+    @logging_redirect_tqdm()
     def update_kline(self, klines: Iterable[Kline], progress=True, cache_valid: timedelta | None = None, save_if_updated: bool = True) -> None:
         """Updates a single or multiple Kline objects."""
         if not isinstance(klines, Iterable) or isinstance(klines, Kline) or isinstance(klines, (str, bytes)):
