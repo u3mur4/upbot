@@ -91,11 +91,9 @@ class MetaRepository:
 
 
 class UpdateStatus(Enum):
-    FULL = auto()
-    INCREMENTAL = auto()
+    OK = auto()
     CACHE_VALID = auto()
     ERROR = auto()
-    NONE = auto()
 
 
 class BinanceRepository:
@@ -114,7 +112,6 @@ class BinanceRepository:
             try:
                 builer = KlineBuilder(kline.symbol)
                 kline.df = builer.run(kline.interval)
-                return UpdateStatus.FULL
             except Exception as e:
                 self.log.error("Error while downloading market data", symbol=kline.symbol, exception=str(e))
                 return UpdateStatus.ERROR
@@ -144,7 +141,7 @@ class BinanceRepository:
             weights = (None, None)
 
         self.log.info("cache updated", start_time=start_time.isoformat(), weight=weights[0])
-        return UpdateStatus.INCREMENTAL
+        return UpdateStatus.OK
 
     def _fetch_historical_klines(self, symbol: str, interval: timedelta, start_time: datetime) -> tuple[list, list, list, list, list, list, tuple[int, int]]:
         sleep_weight = 500
