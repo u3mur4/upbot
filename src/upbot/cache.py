@@ -201,7 +201,7 @@ def _run_build_pipeline(
     daily_paths = [download_results.get(url) for url in daily_urls]
 
     if any(path is None for path in monthly_paths):
-        return pd.DataFrame()
+        raise ValueError("Not all monthly files were downloaded successfully. Please check the logs.")
 
     # Check if missing daily files are only at the end
     first_none_after_file = any(path is None and any(p is not None for p in daily_paths[i + 1 :]) for i, path in enumerate(daily_paths))
