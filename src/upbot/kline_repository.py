@@ -106,7 +106,7 @@ class BinanceRepository:
         kline: Kline,
         cache_valid: timedelta | None = None,
     ) -> UpdateStatus | None:
-        log = self.log.bind(symbol=kline.symbol, interval=kline.interval)
+        log = self.log.bind(symbol=kline.symbol, interval=kline.interval_str)
 
         # use market data builder if kline is empty or older than 14 days
         if not kline or datetime.now(timezone.utc) - kline[-1].open_time > timedelta(days=14):
@@ -124,7 +124,7 @@ class BinanceRepository:
             log.info(
                 "cache is valid, skipping update",
                 start_time=start_time.isoformat(),
-                cache_valid=str(cache_valid),
+                cache_valid=interval_to_str(cache_valid),
             )
             return UpdateStatus.CACHE_VALID
 
