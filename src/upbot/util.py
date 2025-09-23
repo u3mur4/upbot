@@ -199,7 +199,7 @@ def timedelta_to_pandas_freq(delta: timedelta) -> str:
         return f"{hours}H"
     if total_seconds % 60 == 0: # Minutes
         minutes = int(total_seconds / 60)
-        return f"{minutes}T" # 'T' is the alias for minutes
+        return f"{minutes}min"
     if total_seconds < 60 and 60 % total_seconds == 0: # Seconds
         return f"{int(total_seconds)}S"
 
