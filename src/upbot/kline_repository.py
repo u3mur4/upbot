@@ -4,7 +4,6 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 import shutil
 import glob
-import structlog
 import tqdm
 import time
 import pickle
