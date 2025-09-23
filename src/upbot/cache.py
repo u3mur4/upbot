@@ -369,5 +369,3 @@ class AggTradeBuilder:
                 if interval is not None:
                     df = df.resample(timedelta_to_pandas_freq(interval)).apply({"price": "mean", "quantity": "sum", "cum_vol": "last", "cum_vol_btc": "last"})
                 return df
-
-KlineBuilder("suiusdt").run(timedelta(minutes=5))
