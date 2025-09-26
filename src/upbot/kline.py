@@ -123,7 +123,11 @@ class Kline:
             "close": "last",
             "volume": "sum",
         }
-        df = self.df.resample(timedelta_to_pandas_freq(interval)).apply(logic).dropna()
+        if isinstance(interval, timedelta):
+            # Convert interval to pandas frequency string
+            interval = timedelta_to_pandas_freq(interval)
+
+        df = self.df.resample(interval).apply(logic).dropna()
         return self.from_df(self.symbol, df)
 
     def update_bars(
