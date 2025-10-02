@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import tempfile
 import xml.etree.ElementTree as ET
 
-from upbot.util import timedelta_to_pandas_freq
+from upbot.util import timedelta_to_pandas_freq, interval_to_str
 from upbot.log import get_logger
 
 
@@ -295,7 +295,7 @@ class KlineBuilder:
         )
 
     def _process_file(self, file_path: Path, interval: timedelta) -> pd.DataFrame:
-        self.log.info("Processing file", file_path=str(file_path), interval=interval)
+        self.log.info("Processing file", file_path=str(file_path), interval=interval_to_str(interval))
         df = pd.read_csv(file_path, header=None, usecols=[0, 1, 2, 3, 4, 5])
         df.rename(columns={0: "date", 1: "open", 2: "high", 3: "low", 4: "close", 5: "volume"}, inplace=True)
         # Note: The timestamp for SPOT Data from January 1st 2025 onwards will be in microseconds.
