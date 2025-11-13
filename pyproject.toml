@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "upbot"
-dynamic = ["version"]
+version = "0.1.0"
 description = "Binance market with cache and kline handling and tools"
 readme = "README.md"
 authors = [
@@ -17,6 +17,7 @@ classifiers = [
 ]
 
 dependencies = [
+    "backtesting>=0.6.4",
     "binance-connector>=3.12.0",
     "dateparser>=1.2.1",
     "fastparquet>=2024.11.0",
@@ -58,7 +59,6 @@ upbot-test = "upbot.cli.test:main"
 # --- Tool-Specific Configurations ---
 
 [tool.setuptools]
-dynamic = {version = {attr = "upbot.__version__"}}
 package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
