@@ -1,40 +1,14 @@
-import argparse
-import sys
-import os
-import glob
+import typer
 
+from upbot.cli import cmd_analyze, cmd_plot, cmd_pnl, cmd_test, cmd_update
 
-def find_subcommands():
-    main_path = os.path.dirname(__file__)
-    command_files = glob.glob(os.path.join(main_path, "*.py"))
-    return [os.path.basename(f)[:-3].removeprefix("cmd_") for f in command_files if os.path.isfile(f) and os.path.basename(f).startswith("cmd_")]
+app = typer.Typer()
 
-
-def main():
-    main_parser = argparse.ArgumentParser(description="Custom CLI tool with subcommands", add_help=False)
-    subparsers = main_parser.add_subparsers(title="subcommands", dest="subcommand")
-
-    subcommands = find_subcommands()
-    for subcommand in subcommands:
-        subparsers.add_parser(subcommand, add_help=False)
-
-    # Parse only subcommands
-    args, _ = main_parser.parse_known_args()
-
-    # If no subcommand is provided or -h/--help is passed, print custom help message
-    if args.subcommand is None and ("-h" in sys.argv or "--help" in sys.argv):
-        print("upbot cli tools\n")
-        main_parser.print_usage()
-        sys.exit()
-
-    for subcommand in subcommands:
-        if args.subcommand == subcommand:
-            sys.argv.remove(subcommand)  # Remove the subcommand
-            # import module
-            module = __import__("upbot.cli." + "cmd_" + subcommand, fromlist=["main"])
-            # Call the main function
-            module.main()
-
+app.add_typer(cmd_analyze.app, name="analyze")
+app.add_typer(cmd_plot.app, name="plot")
+app.add_typer(cmd_pnl.app, name="pnl")
+app.add_typer(cmd_test.app, name="test")
+app.add_typer(cmd_update.app, name="update")
 
 if __name__ == "__main__":
-    main()
+    app()
