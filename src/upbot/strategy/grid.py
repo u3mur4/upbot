@@ -204,6 +204,7 @@ class RiskOnOffStrategy(Strategy):
         kline_daily = kline.resample("1D")
         buy_line_daily, buy_label_daily, sell_line_daily, sell_label_daily = mysignal(kline_daily.highs, kline_daily.lows, kline_daily.closes)
         signal_daily = map_series_to_index(kline.open_times, create_ternary_signal(buy_label_daily, sell_label_daily))
+        # signal_daily = map_series_to_index(kline.open_times, create_ternary_signal(buy_line_daily, sell_line_daily))
 
         # Create a DataFrame with the required columns
         df = kline_to_bt_columns(kline.df)
