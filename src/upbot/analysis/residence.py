@@ -21,65 +21,68 @@ class PriceResidence:
 
     @functools.lru_cache(maxsize=None)
     def calculate(
-        self, target_interval: str, num_buckets: int = 100 # Changed default to 100 for better resolution
+        self, target_interval: str, num_buckets: int = 100
     ) -> Dict[pd.Timestamp, pd.DataFrame]:
         """
         Calculates the price residence profile for each time interval in the DataFrame.
 
+        Vectorized using a difference-array (prefix-sum) trick to count
+        how many bars cover each bucket without any Python loops.
+
         Args:
-            target_interval: The time frequency to group the data by (e.g., '4h', '1D').
-            num_buckets: The number of price buckets to divide each interval into.
+            target_interval: e.g. '4h', '1D'
+            num_buckets:      number of price buckets per interval
 
         Returns:
-            A dictionary where keys are pandas Timestamps (the start of each interval)
-            and values are DataFrames representing the price residence profile for that interval.
+            dict: interval start → DataFrame with
+                  ['price_bucket','bucket_height','time_spent_ratio']
         """
-        results = {}
+        results: Dict[pd.Timestamp, pd.DataFrame] = {}
         grouper = self.df.groupby(pd.Grouper(freq=target_interval))
 
-        for name, group_df in grouper:
-            if group_df.empty:
+        for name, group in grouper:
+            if group.empty:
                 continue
 
-            high = group_df["high"].max()
-            low = group_df["low"].min()
-
+            high = group["high"].max()
+            low  = group["low"].min()
             if high == low:
                 continue
 
+            # bucket geometry
             bucket_height = (high - low) / num_buckets
-            price_levels = low + np.arange(num_buckets) * bucket_height
-            counts = np.zeros(num_buckets, dtype=int)
+            price_levels  = low + np.arange(num_buckets) * bucket_height
 
-            # --- START: MODIFIED SECTION ---
-            # We now iterate over each row to get its low-high range, not just its close.
-            for _, row in group_df.iterrows():
-                # Find the bucket indices for the bar's low and high
-                start_idx = int((row["low"] - low) / bucket_height)
-                end_idx = int((row["high"] - low) / bucket_height)
+            # vectorized start/end bucket indices for each bar
+            lows  = group["low"].to_numpy()
+            highs = group["high"].to_numpy()
 
-                # Clamp indices to be within the valid range [0, num_buckets-1]
-                start_idx = max(0, start_idx)
-                end_idx = min(num_buckets - 1, end_idx)
-                
-                # Add one "vote" to every bucket this bar's range touched.
-                # The +1 on end_idx is crucial for Python's slice notation to include the end bucket.
-                counts[start_idx : end_idx + 1] += 1
-            # --- END: MODIFIED SECTION ---
+            # compute raw indices
+            start_idx = np.floor((lows  - low) / bucket_height).astype(int)
+            end_idx   = np.floor((highs - low) / bucket_height).astype(int)
 
-            total_count = counts.sum()
-            if total_count == 0:
+            # clamp into [0, num_buckets-1]
+            np.clip(start_idx, 0, num_buckets-1, out=start_idx)
+            np.clip(end_idx,   0, num_buckets-1, out=end_idx)
+
+            # build difference array of length num_buckets+1
+            diff = np.zeros(num_buckets+1, dtype=np.int32)
+            # +1 at each start, -1 just after each end
+            np.add.at(diff, start_idx,  1)
+            np.add.at(diff, end_idx+1, -1)
+
+            # prefix-sum → counts per bucket
+            counts = np.cumsum(diff, dtype=np.int32)[:num_buckets]
+
+            total = counts.sum()
+            if total == 0:
                 continue
 
-            time_spent_ratio = counts / total_count
-
-            profile_df = pd.DataFrame(
-                {
-                    "price_bucket": price_levels,
-                    "bucket_height": bucket_height,
-                    "time_spent_ratio": time_spent_ratio,
-                }
-            )
+            profile_df = pd.DataFrame({
+                "price_bucket":     price_levels,
+                "bucket_height":    bucket_height,
+                "time_spent_ratio": counts / total,
+            })
             results[name] = profile_df
 
         return results
