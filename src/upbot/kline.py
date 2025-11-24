@@ -249,6 +249,8 @@ class Kline:
             raise TypeError(f"Unsupported index type: {type(val)}")
 
     def __getitem__(self, index: int | str | datetime | slice) -> Union["Bar", "Kline"]:
+        # TODO if empty return empty
+
         if isinstance(index, slice):
             start = self._to_resolved_ts(index.start, self.df.index)
             stop_raw = index.stop

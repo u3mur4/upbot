@@ -1,6 +1,6 @@
 from typing import List, Optional
 import typer
-from upbot.kline import Kline, KlineMeta
+from upbot.kline import Kline
 
 def _get_term_lookback_interval(short_term, medium_term, long_term, macro_term, lookback, interval):
     if short_term:
@@ -14,7 +14,7 @@ def _get_term_lookback_interval(short_term, medium_term, long_term, macro_term, 
     return lookback, interval
 
 def _create_meta_filter(volume, price, bar):
-    def meta_filter(meta: KlineMeta) -> bool:
+    def meta_filter(meta) -> bool:
         if volume is not None and volume > meta.avg_volume:
             return False
         if price is not None and price > meta.last_price:
