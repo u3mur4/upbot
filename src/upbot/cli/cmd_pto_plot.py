@@ -27,6 +27,7 @@ def pto_plot(
     # 1. Fetch the data
     # We need fine-grained data to build the profiles, so we fetch 5-minute klines.
     kline_manager = KlineManager()
+    # kline_manager.update_symbol(symbol)
     kline = kline_manager.load_kline(symbol)
     # kline = kline["2025-06-01":]
     df = kline.df
