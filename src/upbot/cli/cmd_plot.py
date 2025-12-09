@@ -8,8 +8,10 @@ import upbot.indicator as indicator
 
 app = typer.Typer()
 
+
 def _parse_kwparams(params):
     return {key: (int(value) if value.isdigit() else value) for param in params for key, value in [param.split("=")]}
+
 
 def _add_signals(plotter, kline, signals):
     if not signals:
@@ -24,6 +26,7 @@ def _add_signals(plotter, kline, signals):
             plotter.sell_label(kline.df[sell_label]["high"])
         else:
             raise ValueError(f"Unknown signal: {name}")
+
 
 def _add_indicators(plotter, kline, indicators):
     if not indicators:
@@ -55,6 +58,7 @@ def _add_indicators(plotter, kline, indicators):
             plotter.line(wt2, color="red")
         else:
             raise ValueError(f"Unknown indicator: {name}")
+
 
 @app.command()
 def plot(
@@ -90,6 +94,7 @@ def plot(
     _add_indicators(plotter, kline, indicators)
 
     plotter.show()
+
 
 if __name__ == "__main__":
     app()

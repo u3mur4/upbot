@@ -9,11 +9,13 @@ import upbot.indicator as ind
 
 app = typer.Typer()
 
+
 def cos_similarity(a, b):
     a = a.values.reshape(1, -1)
     b = b.values.reshape(1, -1)
     similarity_matrix = cosine_similarity(a, b)
     return similarity_matrix[0][0]
+
 
 def find_similarity(main, sub, stride):
     results = []
@@ -25,6 +27,7 @@ def find_similarity(main, sub, stride):
         results.append((part_of_main, cos_similarity(sub, part_of_main)))
     results.sort(key=lambda x: x[1], reverse=True)
     return results
+
 
 def update_plot(plotter: Plotter, predicted: Kline):
     plotter.set_live(0)
@@ -38,6 +41,7 @@ def update_plot(plotter: Plotter, predicted: Kline):
     _, wt2 = ind.wavetrend(predicted.highs, predicted.lows, predicted.closes)
     plotter.line(wt2, color="#000000")
     plotter.set_live(None)
+
 
 def get_predicted_kline(kline: Kline, window_size=100, stride=10, similar_index=0, no_predicted_candles=100):
     _, wt2 = ind.wavetrend(kline.highs, kline.lows, kline.closes)
@@ -57,6 +61,7 @@ def get_predicted_kline(kline: Kline, window_size=100, stride=10, similar_index=
 
     return predicted_kline, similar_wt, last_wt_window
 
+
 @app.command()
 def test(
     symbol: str = typer.Argument("LINKUSDT", help="Crypto symbol to test."),
@@ -66,7 +71,7 @@ def test(
     window_size: int = typer.Option(50, help="Window size for similarity analysis."),
     stride: int = typer.Option(10, help="Stride for sliding window."),
     similar_index: int = typer.Option(0, help="Index of similar pattern to use."),
-    no_predicted_candles: int = typer.Option(50, help="Number of candles to predict.")
+    no_predicted_candles: int = typer.Option(50, help="Number of candles to predict."),
 ):
     kline = Kline(symbol, interval)
     kline.limit_by_time(start_date, end_date)
@@ -92,6 +97,7 @@ def test(
 
     update_plot(plotter, predicted_kline)
     plotter.show()
+
 
 if __name__ == "__main__":
     app()

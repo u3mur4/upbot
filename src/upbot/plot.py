@@ -4,13 +4,14 @@ import finplot as fplt
 import pandas as pd
 from typing import Any
 
+
 class Plotter:
     """A high-level wrapper around finplot to simplify common financial plotting tasks."""
 
     # --- Configurable colors and styles as class attributes ---
     BUY_COLOR = "#26a69a"  # Green
-    SELL_COLOR = "#ef5350" # Red
-    LINE_COLOR = "#0077ff" # Blue
+    SELL_COLOR = "#ef5350"  # Red
+    LINE_COLOR = "#0077ff"  # Blue
     LABEL_COLOR = "#333333"
 
     def __init__(self, title: str = None, rows: int = 1, live: bool | int | None = None) -> None:
@@ -38,7 +39,7 @@ class Plotter:
         if index is None:
             self.base = fplt
             return
-            
+
         if not 0 <= index < len(self.lives):
             raise IndexError(f"Live plot index {index} is out of bounds. Available: {len(self.lives)}")
         self.base = self.lives[index]
@@ -50,7 +51,7 @@ class Plotter:
         Args:
             index: The index of the axis.
             overlay: If True, creates and uses an overlay axis.
-        
+
         Returns:
             The newly active axis object.
         """
@@ -117,7 +118,7 @@ class Plotter:
         required_cols = {"open", "close", "high", "low"}
         if not required_cols.issubset(data.columns):
             raise ValueError(f"Candlestick data must contain columns: {required_cols}")
-        
+
         return self.base.candlestick_ochl(data[["open", "close", "high", "low"]], ax=self.ax, **kwargs)
 
     def show(self):

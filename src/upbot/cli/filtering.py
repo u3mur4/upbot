@@ -2,6 +2,7 @@ from typing import List, Optional
 import typer
 from upbot.kline import Kline
 
+
 def _get_term_lookback_interval(short_term, medium_term, long_term, macro_term, lookback, interval):
     if short_term:
         return "1M", "1h"
@@ -13,6 +14,7 @@ def _get_term_lookback_interval(short_term, medium_term, long_term, macro_term, 
         return "3y", "1MS"
     return lookback, interval
 
+
 def _create_meta_filter(volume, price, bar):
     def meta_filter(meta) -> bool:
         if volume is not None and volume > meta.avg_volume:
@@ -22,7 +24,9 @@ def _create_meta_filter(volume, price, bar):
         if bar is not None and bar > meta.no_of_bars:
             return False
         return True
+
     return meta_filter
+
 
 def add_filtering_options(
     quote: str = typer.Option("usdt", help="Specify the quote currency to use."),
@@ -38,7 +42,7 @@ def add_filtering_options(
     short_term: bool = typer.Option(False, "--short-term", help="Use short-term settings (lookback: 1M, interval: 1h)."),
     medium_term: bool = typer.Option(False, "--medium-term", help="Use medium-term settings (lookback: 3M, interval: 4h)."),
     long_term: bool = typer.Option(False, "--long-term", help="Use long-term settings (lookback: 1y, interval: 1d)."),
-    macro_term: bool = typer.Option(False, "--macro-term", help="Use macro-term settings (lookback: 3y, interval: 1MS).")
+    macro_term: bool = typer.Option(False, "--macro-term", help="Use macro-term settings (lookback: 3y, interval: 1MS)."),
 ) -> List[Kline]:
     lookback, interval = _get_term_lookback_interval(short_term, medium_term, long_term, macro_term, lookback, interval)
     meta_filter = _create_meta_filter(volume, price, bar)

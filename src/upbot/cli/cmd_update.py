@@ -6,6 +6,7 @@ from upbot.kline import Kline
 
 app = typer.Typer()
 
+
 @app.command()
 def update(
     quote: str = typer.Option("usdt", help="Specify the quote currency to use."),
@@ -21,6 +22,7 @@ def update(
         symbols_list.extend(symbol)
 
     Kline.update_batch(quote=quote, no_progress=no_progress, filter_symbols=symbols_list)
+
 
 if __name__ == "__main__":
     app()

@@ -1,4 +1,3 @@
-
 import typer
 import pandas as pd
 
@@ -10,6 +9,7 @@ from upbot.analysis.insight import Insight
 from upbot.cli.filtering import add_filtering_options
 
 app = typer.Typer()
+
 
 @app.command()
 def analyze(
@@ -46,6 +46,7 @@ def analyze(
             analyzer.plot()
         else:
             print("Metric does not support plotting.")
+
 
 if __name__ == "__main__":
     app()
