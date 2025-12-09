@@ -64,7 +64,7 @@ def pivothigh(high, period=14):
     return pivot_high
 
 
-def mysignal(high: pd.Series, low: pd.Series, close: pd.Series):
+def reverso(high: pd.Series, low: pd.Series, close: pd.Series):
     wt1, wt2 = wavetrend(high, low, close)
     k, d = stochrsi(close)
     plow = pivotlow(low)

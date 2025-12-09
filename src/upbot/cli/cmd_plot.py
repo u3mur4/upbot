@@ -19,7 +19,7 @@ def _add_signals(plotter, kline, signals):
     for signal_arg in signals:
         name, *params = signal_arg.split()
         if name == "mysignal":
-            buy_line, buy_label, sell_line, sell_label = indicator.mysignal(kline.df.high, kline.df.low, kline.df.close)
+            buy_line, buy_label, sell_line, sell_label = indicator.reverso(kline.df.high, kline.df.low, kline.df.close)
             plotter.buy_line(kline.df[buy_line]["low"])
             plotter.buy_label(kline.df[buy_label]["low"])
             plotter.sell_line(kline.df[sell_line]["high"])
@@ -85,7 +85,8 @@ def plot(
     kline.limit_by_loockback(lookback, offset)
 
     requires_new_row = ["rsi", "srsi", "wavetrend"]
-    required_row_count = sum(any(indicator in requires_new_row for indicator in sub_array) for sub_array in (indicators or []) + (signals or []))
+    required_row_count = sum(any(indicator in requires_new_row for indicator in sub_array)
+                             for sub_array in (indicators or []) + (signals or []))
 
     plotter = Plotter(live=live, rows=required_row_count + 1)
     plotter.candlestick(kline.df)
