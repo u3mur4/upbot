@@ -6,19 +6,21 @@ from upbot.analysis.coorelation import Coorelation
 from upbot.analysis.performance import Performance
 from upbot.analysis.wick import Wick
 from upbot.analysis.insight import Insight
-from upbot.cli.filtering import add_filtering_options
+from upbot.cli.filtering import kline_selection_args
 
-app = typer.Typer()
-
-
-@app.command()
-def analyze(
-    metric: str = typer.Option("growth", help="Metric to identify outperformers (e.g., drawdown, coorelation, performance, wick, insight)."),
+def run_analyze(
+    metric: str = typer.Option(
+        "growth", help="Metric to identify outperformers (e.g., drawdown, coorelation, performance, wick, insight)."),
     plot: bool = typer.Option(False, "--plot", help="Display a visual plot of the market analysis."),
-    keep_underperformers: bool = typer.Option(False, "--keep-underperformers", help="Keep underperforming markets instead of removing them."),
+    keep_underperformers: bool = typer.Option(False, "--keep-underperformers",
+                                              help="Keep underperforming markets instead of removing them."),
     ctx: typer.Context = None,
 ):
-    klines = add_filtering_options(**ctx.params)
+    query = kline_selection_args(**ctx.params)
+    print(query)
+    return
+
+    klines = []
 
     if metric == "drawdown":
         analyzer = Drawdown(klines)

@@ -11,14 +11,14 @@ class KlineMeta:
     last_open_time: datetime | None = None
     last_price: float = 0.0
 
-    def filter_func(self, min_bars=200, min_price=500, min_volume=100) -> bool:
-        if self.no_of_bars < min_bars:
+    def filter_func(self, min_bars: int = None, min_price: float = None, min_volume: float = None) -> bool:
+        if min_bars is not None and self.no_of_bars < min_bars:
             return True
 
-        if self.last_price < min_price / 100_000_000:
+        if min_price is not None and self.last_price < min_price:
             return True
 
-        if self.avg_volume < min_volume:
+        if min_volume is not None and self.avg_volume < min_volume:
             return True
 
         return False

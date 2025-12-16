@@ -4,11 +4,7 @@ import typer
 
 from upbot.kline import Kline
 
-app = typer.Typer()
-
-
-@app.command()
-def update(
+def run_update(
     quote: str = typer.Option("usdt", help="Specify the quote currency to use."),
     no_progress: bool = typer.Option(False, "--no-progress", help="Disable the progress indicator."),
     symbol: Optional[List[str]] = typer.Option(None, help="Limit to one or more symbols to update."),
@@ -22,7 +18,3 @@ def update(
         symbols_list.extend(symbol)
 
     Kline.update_batch(quote=quote, no_progress=no_progress, filter_symbols=symbols_list)
-
-
-if __name__ == "__main__":
-    app()

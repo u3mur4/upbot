@@ -6,9 +6,6 @@ from upbot.kline import Kline, LiveKline
 from upbot.plot import Plotter
 import upbot.indicator as indicator
 
-app = typer.Typer()
-
-
 def _parse_kwparams(params):
     return {key: (int(value) if value.isdigit() else value) for param in params for key, value in [param.split("=")]}
 
@@ -60,8 +57,7 @@ def _add_indicators(plotter, kline, indicators):
             raise ValueError(f"Unknown indicator: {name}")
 
 
-@app.command()
-def plot(
+def run_plot(
     symbol: str = typer.Argument(..., help="The crypto symbol or ticker to plot."),
     interval: str = typer.Option("5m", help="The time interval between data points."),
     lookback: str = typer.Option("1y", help="The period to look back from the current time."),
@@ -95,7 +91,3 @@ def plot(
     _add_indicators(plotter, kline, indicators)
 
     plotter.show()
-
-
-if __name__ == "__main__":
-    app()

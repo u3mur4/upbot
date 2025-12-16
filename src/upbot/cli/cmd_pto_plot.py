@@ -9,11 +9,7 @@ from upbot.analysis.residence import PriceResidence
 from upbot import KlineManager
 from upbot.pto_plot import show_pto_plot
 
-app = typer.Typer()
-
-
-@app.command()
-def pto_plot(
+def run_pto_plot(
     symbol: str = typer.Argument(..., help="The crypto symbol (e.g., 'BTCUSDT')"),
     interval: str = typer.Option("4h", "--interval", "-i", help="The main interval for the profile candles (e.g., '4h', '1D')"),
     buckets: int = typer.Option(10, "--buckets", "-b", help="Number of vertical price buckets per candle"),
@@ -49,7 +45,3 @@ def pto_plot(
     # 3. Show the plot
     interval_duration = pd.to_timedelta(interval)
     show_pto_plot(residence_data, interval_duration, title=f"{symbol} {interval} Time Profile", ohlc=kline.resample(interval).df)
-
-
-if __name__ == "__main__":
-    app()

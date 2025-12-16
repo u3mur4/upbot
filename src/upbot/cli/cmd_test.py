@@ -7,9 +7,6 @@ from upbot.kline import Kline
 from upbot.plot import Plotter
 import upbot.indicator as ind
 
-app = typer.Typer()
-
-
 def cos_similarity(a, b):
     a = a.values.reshape(1, -1)
     b = b.values.reshape(1, -1)
@@ -62,8 +59,7 @@ def get_predicted_kline(kline: Kline, window_size=100, stride=10, similar_index=
     return predicted_kline, similar_wt, last_wt_window
 
 
-@app.command()
-def test(
+def run_test(
     symbol: str = typer.Argument("LINKUSDT", help="Crypto symbol to test."),
     interval: str = typer.Option("15m", help="Time interval for k-lines."),
     start_date: str = typer.Option("2020.01.01", help="Start date for historical data."),
@@ -98,6 +94,3 @@ def test(
     update_plot(plotter, predicted_kline)
     plotter.show()
 
-
-if __name__ == "__main__":
-    app()

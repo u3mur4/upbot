@@ -1,62 +1,87 @@
 from typing import List, Optional
 import typer
-from upbot.kline import Kline
+from upbot.repository import KlineManager
+from upbot.symbol_query import SymbolQuery
 
 
-def _get_term_lookback_interval(short_term, medium_term, long_term, macro_term, lookback, interval):
-    if short_term:
-        return "1M", "1h"
-    if medium_term:
-        return "3M", "4h"
-    if long_term:
-        return "1y", "1d"
-    if macro_term:
-        return "3y", "1MS"
-    return lookback, interval
+def kline_selection_args(
+    symbols: Optional[List[str]] = typer.Option(
+        None, "--symbol", "-s", help="Symbol to select. Can be used multiple times."
+    ),
+    exclude: Optional[List[str]] = typer.Option(
+        None, "--exclude", "-e", help="Symbol to exclude. Can be used multiple times."
+    ),
+    quote: str = typer.Option("usdt", help="Quote currency to use."),
+    top: Optional[int] = typer.Option(
+        None,
+        "--top",
+        "-t",
+        help="Top N symbols by market cap. Appends to --symbol.",
+    ),
+    all_binance: bool = typer.Option(
+        False, "--binance", help="Use all symbols from Binance."
+    ),
+    cached: bool = typer.Option(
+        False, "--cached", help="Use all symbols from the local cache."
+    ),
+    exclude_stables: bool = typer.Option(
+        True, help="Exclude stablecoins from the top N list."
+    ),
+    exclude_rehypothecated: bool = typer.Option(
+        True, help="Exclude rehypothecated symbols from the top N list."
+    ),
+    min_price: Optional[float] = typer.Option(
+        None, "--min-price", help="Filter by minimum price."
+    ),
+    min_volume: Optional[int] = typer.Option(
+        None, "--min-volume", help="Filter by minimum volume (in quote currency)."
+    ),
+    min_bars: Optional[int] = typer.Option(
+        None, "--min-bars", help="Filter by minimum number of bars."
+    ),
+    update: bool = typer.Option(False, "--update", "-u", help="Update the data."),
+) -> SymbolQuery:
+    """Selects symbols based on various criteria and returns a SymbolQuery object."""
 
+    manager = KlineManager.from_config()
+    query = SymbolQuery()
 
-def _create_meta_filter(volume, price, bar):
-    def meta_filter(meta) -> bool:
-        if volume is not None and volume > meta.avg_volume:
-            return False
-        if price is not None and price > meta.last_price:
-            return False
-        if bar is not None and bar > meta.no_of_bars:
-            return False
-        return True
-
-    return meta_filter
-
-
-def add_filtering_options(
-    quote: str = typer.Option("usdt", help="Specify the quote currency to use."),
-    interval: str = typer.Option("5m", help="The time interval between data points."),
-    lookback: str = typer.Option("1y", help="The period to look back from the current time."),
-    offset: Optional[str] = typer.Option(None, help="The time to offset from the most recent data."),
-    volume: Optional[int] = typer.Option(None, help="Filter by minimum volume."),
-    price: Optional[float] = typer.Option(None, help="Filter by minimum price."),
-    bar: Optional[int] = typer.Option(None, help="Filter by minimum number of bars."),
-    symbol: Optional[List[str]] = typer.Option(None, help="Limit to one or more symbols."),
-    top: Optional[int] = typer.Option(None, help="Limit to the top n symbols by marketcap."),
-    top_include_stable: bool = typer.Option(False, help="Include stablecoins in the top list."),
-    short_term: bool = typer.Option(False, "--short-term", help="Use short-term settings (lookback: 1M, interval: 1h)."),
-    medium_term: bool = typer.Option(False, "--medium-term", help="Use medium-term settings (lookback: 3M, interval: 4h)."),
-    long_term: bool = typer.Option(False, "--long-term", help="Use long-term settings (lookback: 1y, interval: 1d)."),
-    macro_term: bool = typer.Option(False, "--macro-term", help="Use macro-term settings (lookback: 3y, interval: 1MS)."),
-) -> List[Kline]:
-    lookback, interval = _get_term_lookback_interval(short_term, medium_term, long_term, macro_term, lookback, interval)
-    meta_filter = _create_meta_filter(volume, price, bar)
-
-    symbols_list = []
     if top:
-        symbols_list.extend(Kline.top_by_marketcap(top, quote=quote, exclude_stable=not top_include_stable))
-    if symbol:
-        symbols_list.extend(symbol)
+        top_query = SymbolQuery.from_top_marketcap_bases(top)
+        if exclude_stables:
+            top_query = top_query.exclude(SymbolQuery.from_stablecoin_bases())
+        if exclude_rehypothecated:
+            top_query = top_query.exclude(SymbolQuery.from_rehypothecated_bases())
+        query = query.union(top_query.pair_with_quote(quote))
 
-    symbols = Kline.cached_symbols(quote=quote, filter_symbols=symbols_list)
-    klines = list(Kline.load(filter_symbols=symbols, interval=interval, quote=quote, meta_filter=meta_filter))
+    if symbols:
+        # Make sure symbols are uppercased and ends with the quote
+        query = query.union(SymbolQuery(symbols).to_bases(quote).pair_with_quote(quote))
 
-    for kline in klines:
-        kline.limit_by_loockback(lookback=lookback, offset=offset)
+    if all_binance:
+        query = query.union(SymbolQuery.from_binance_pairs())
 
-    return klines
+    if cached:
+        query = query.union(manager.cache.get_cached_symbols())
+
+    if not query:
+        typer.echo("No symbols selected. Please use --symbol, --top, --all, or --cached.")
+        raise typer.Exit()
+
+    if exclude:
+        query = query.exclude(exclude)
+
+    if quote:
+        query = query.filter_quote(quote)
+
+    if min_bars or min_price or min_volume:
+        query = manager.filter_symbols_by_meta(query, min_bars, min_price, min_volume)
+
+    if not query:
+        typer.echo("No symbols remaining after filtering.")
+        raise typer.Exit()
+
+    if update:
+        manager.update_symbol(query)
+
+    return query
