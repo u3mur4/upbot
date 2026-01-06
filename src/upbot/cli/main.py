@@ -1,4 +1,5 @@
 import typer
+from typer_di import TyperDI
 
 from upbot.cli.cmd_analyze import run_analyze
 from upbot.cli.cmd_plot import run_plot
@@ -7,8 +8,7 @@ from upbot.cli.cmd_pto_plot import run_pto_plot
 from upbot.cli.cmd_test import run_test
 from upbot.cli.cmd_update import run_update
 
-
-app = typer.Typer(
+app = TyperDI(
     name="upbot-cli",
     help="Command line interface for Upbot, a trading bot for cryptocurrency markets.",
     no_args_is_help=True,
