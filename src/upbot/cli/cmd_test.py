@@ -7,6 +7,7 @@ from upbot.kline import Kline
 from upbot.plot import Plotter
 import upbot.indicator as ind
 
+
 def cos_similarity(a, b):
     a = a.values.reshape(1, -1)
     b = b.values.reshape(1, -1)
@@ -93,4 +94,3 @@ def run_test(
 
     update_plot(plotter, predicted_kline)
     plotter.show()
-

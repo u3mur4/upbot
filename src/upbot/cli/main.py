@@ -1,4 +1,3 @@
-import typer
 from typer_di import TyperDI
 
 from upbot.cli.cmd_analyze import run_analyze
@@ -22,8 +21,10 @@ app.command(name="pto-plot")(run_pto_plot)
 app.command(name="test")(run_test)
 app.command(name="update")(run_update)
 
+
 def main():
     app()
+
 
 if __name__ == "__main__":
     app()

@@ -309,8 +309,7 @@ class PNLCalculator:
         return position
 
     def _save_position(self):
-        orders = [dict(price=order.price, amount=order.amount, date=order.date.isoformat())
-                  for order in self.position.orders]
+        orders = [dict(price=order.price, amount=order.amount, date=order.date.isoformat()) for order in self.position.orders]
 
         with open(PNLCalculator.cache_file(self.symbol, self.id), "w") as f:
             json.dump(orders, f, indent=4)
@@ -392,8 +391,7 @@ class App(cmd2.Cmd):
 
     def do_new(self, args):
         if len(self.calculator.position.orders) >= 2:
-            self.calculator = PNLCalculator(
-                self.calculator.symbol, id=PNLCalculator.last_id(self.calculator.symbol) + 1)
+            self.calculator = PNLCalculator(self.calculator.symbol, id=PNLCalculator.last_id(self.calculator.symbol) + 1)
             self.clear_and_show()
 
     def do_plot(self, args):

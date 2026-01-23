@@ -6,6 +6,7 @@ from upbot.kline import Kline, LiveKline
 from upbot.plot import Plotter
 import upbot.indicator as indicator
 
+
 def _parse_kwparams(params):
     return {key: (int(value) if value.isdigit() else value) for param in params for key, value in [param.split("=")]}
 
@@ -81,8 +82,7 @@ def run_plot(
     kline.limit_by_loockback(lookback, offset)
 
     requires_new_row = ["rsi", "srsi", "wavetrend"]
-    required_row_count = sum(any(indicator in requires_new_row for indicator in sub_array)
-                             for sub_array in (indicators or []) + (signals or []))
+    required_row_count = sum(any(indicator in requires_new_row for indicator in sub_array) for sub_array in (indicators or []) + (signals or []))
 
     plotter = Plotter(live=live, rows=required_row_count + 1)
     plotter.candlestick(kline.df)

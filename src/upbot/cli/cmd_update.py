@@ -4,6 +4,7 @@ import typer
 
 from upbot.kline import Kline
 
+
 def run_update(
     quote: str = typer.Option("usdt", help="Specify the quote currency to use."),
     no_progress: bool = typer.Option(False, "--no-progress", help="Disable the progress indicator."),

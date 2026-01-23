@@ -4,6 +4,7 @@ import typer
 
 from upbot.symbol_query import SymbolQuery
 
+
 @dataclass
 class SymbolQueryArgs:
     """Arguments for selecting and filtering symbols from various sources."""
@@ -39,11 +40,7 @@ class SymbolQueryArgs:
             query = query.union(top_query.pair_with_quote(self.quote))
 
         if self.symbols:
-            query = query.union(
-                SymbolQuery(self.symbols)
-                .to_bases(self.quote)
-                .pair_with_quote(self.quote)
-            )
+            query = query.union(SymbolQuery(self.symbols).to_bases(self.quote).pair_with_quote(self.quote))
 
         if self.all_binance:
             query = query.union(SymbolQuery.from_binance_pairs())
@@ -52,9 +49,7 @@ class SymbolQueryArgs:
             query = query.union(manager.cache.get_cached_symbols())
 
         if not query:
-            typer.echo(
-                "No symbols selected. Please use --symbol, --top, --binance, or --cached."
-            )
+            typer.echo("No symbols selected. Please use --symbol, --top, --binance, or --cached.")
             raise typer.Exit()
 
         if self.exclude:
@@ -64,9 +59,7 @@ class SymbolQueryArgs:
             query = query.filter_quote(self.quote)
 
         if self.min_bars or self.min_price or self.min_volume:
-            query = manager.filter_symbols_by_meta(
-                query, self.min_bars, self.min_price, self.min_volume
-            )
+            query = manager.filter_symbols_by_meta(query, self.min_bars, self.min_price, self.min_volume)
 
         if not query:
             typer.echo("No symbols remaining after filtering.")
@@ -76,6 +69,7 @@ class SymbolQueryArgs:
             manager.update_symbol(query)
 
         return query
+
 
 def get_symbol_query_args(
     symbols: Annotated[Optional[List[str]], typer.Option("--symbol", "-s", help="Symbol to select. Can be used multiple times.")] = None,

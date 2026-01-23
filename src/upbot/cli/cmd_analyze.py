@@ -1,4 +1,3 @@
-from typing import Annotated
 import typer
 from typer_di import Depends
 import pandas as pd
@@ -13,12 +12,9 @@ from upbot.cli.filtering import SymbolQueryArgs, get_symbol_query_args
 
 def run_analyze(
     sqa: SymbolQueryArgs = Depends(get_symbol_query_args),
-    metric: str = typer.Option(
-        "growth", help="Metric to identify outperformers (e.g., drawdown, coorelation, performance, wick, insight)."
-    ),
+    metric: str = typer.Option("growth", help="Metric to identify outperformers (e.g., drawdown, coorelation, performance, wick, insight)."),
     plot: bool = typer.Option(False, "--plot", help="Display a visual plot of the market analysis."),
-    keep_underperformers: bool = typer.Option(False, "--keep-underperformers",
-                                              help="Keep underperforming markets instead of removing them."),
+    keep_underperformers: bool = typer.Option(False, "--keep-underperformers", help="Keep underperforming markets instead of removing them."),
 ):
     query = sqa.build()
     print(query)
